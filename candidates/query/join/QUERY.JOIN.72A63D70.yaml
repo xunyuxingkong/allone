@@ -1,0 +1,86 @@
+metadata:
+  id: QUERY.JOIN.72A63D70
+  title: Generated JOIN 1b33612b
+  module: query
+  feature: query
+  subfeature: join
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - join
+  - generated
+coverage:
+- claim_id: join_1b33612b5f7e
+  model_id: query.join
+  model_version: '2'
+  assignment:
+    datatype: date
+    interaction: none
+    join_type: right
+    null_side: left
+    predicate: less_equal
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '4'
+  model_id: query.join
+  model_version: '2'
+  template_id: query.join.default
+  template_version: '4'
+  strategy: pairwise
+  seed: null
+  input_hash: b797e0b8a078bbff47b46cb3d589fbefb64366c1fda4f0ea5806291109a01327
+oracle:
+  kind: known_result
+  reference: join-template-v4
+steps:
+- id: q1
+  kind: query
+  sql: SELECT a.k AS left_key, b.k AS right_key, b.label FROM (SELECT DATE '2020-01-02'
+    AS k UNION ALL SELECT DATE '2020-01-03' AS k UNION ALL SELECT DATE '2020-01-04'
+    AS k) a RIGHT JOIN (SELECT DATE '2020-01-03' AS k, 'right-row' AS label UNION
+    ALL SELECT DATE '2020-01-04' AS k, 'right-row' AS label UNION ALL SELECT DATE
+    '2020-01-01' AS k, 'right-row' AS label) b ON a.k <= b.k
+  expected:
+    rows:
+    - - '2020-01-02'
+      - '2020-01-03'
+      - right-row
+    - - '2020-01-02'
+      - '2020-01-04'
+      - right-row
+    - - '2020-01-03'
+      - '2020-01-03'
+      - right-row
+    - - '2020-01-03'
+      - '2020-01-04'
+      - right-row
+    - - '2020-01-04'
+      - '2020-01-04'
+      - right-row
+    - - null
+      - '2020-01-01'
+      - right-row
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: ccbc496ce276289cead76aed7f30ac27edb46e98e2d9d59f49e8712c5873969f
+  static_validation_hash: f63d88849a47bc8353f5c9ca3801084f1ae7ef976e49cda55f81dff8868ac839
+  trial_run_hash: c5c9cdce3331c5380ae09c436fce020daaa5e7449c16c062e16b08d90d999ba9
+  trial_artifact_sha256: fd8b74bef43f64dbfba8d2a8e3d8d1f117ed19099ef2934677de4255c9266808
+  trial_run_ref: objects/fd/fd8b74bef43f64dbfba8d2a8e3d8d1f117ed19099ef2934677de4255c9266808.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: ccbc496ce276289cead76aed7f30ac27edb46e98e2d9d59f49e8712c5873969f
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/0c/0cb3aba7b14b1002a427b43182a4140974525f87717cfa7ef945b6ed01cea42e.json
+  artifact_sha256: 0cb3aba7b14b1002a427b43182a4140974525f87717cfa7ef945b6ed01cea42e
+  checks:
+  - mutation_id: replace_le_with_lt
+    status: KILLED
+    original_hash: 3db5e86a3cd3c8a02e219fe2cf30a4e77e5e96c373f07b491db8be0afd600141
+    mutated_hash: 5f61e8ceef79da5dfb29ec769cc446583ab5a9375d5a8d7777da50f711600b26

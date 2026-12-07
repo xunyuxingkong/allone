@@ -5,7 +5,7 @@ metadata:
   feature: query
   subfeature: filter
   level: P1
-  status: draft
+  status: review
   timeout: 30s
   isolation: session
   tags:
@@ -42,18 +42,27 @@ steps:
   sql: SELECT d.k AS k, d.label AS label FROM (SELECT DATE '2020-01-01' AS k, 'r1'
     AS label UNION ALL SELECT DATE '2020-01-02' AS k, 'r2' AS label UNION ALL SELECT
     DATE '2020-01-03' AS k, 'r3' AS label UNION ALL SELECT DATE '2020-01-04' AS k,
-    'x4' AS label UNION ALL SELECT NULL AS k, 'rn' AS label) d WHERE NOT ((d.k + DATE
-    '2020-01-01') >= DATE '2020-01-03')
+    'x4' AS label UNION ALL SELECT NULL AS k, 'rn' AS label) d WHERE NOT ((d.k + INTERVAL
+    '1' DAY) >= DATE '2020-01-03')
   expected:
     rows:
     - - '2020-01-01'
       - r1
-    - - '2020-01-02'
-      - r2
-    - - null
-      - rn
   comparison:
     mode: rowsort
 validation_evidence:
-  semantic_hash: 232b771fa5dd8e60c81b5760c8fa91989ffbd8a24943264f3407d0c9d1946364
-  static_validation_hash: 495ff2c79c9e67446f2f8c1160a81b0c1c7e6d3709058e93213679ce5f8437f4
+  semantic_hash: a177070695295e927739610a64c73c9b8c14af6ae3201bfdb2451af6650944cc
+  static_validation_hash: d5c68ad38b9e6a87bb4555e62ce96b7a1155246a7a1a53dd0db3776ae6807562
+  trial_run_hash: d59e022e76b4557a8d4b4b36baa3713b2b59f2d4898554459c7f07017b2b74dc
+  trial_artifact_sha256: cb488ab381982ded56f5808387703d7e9ef8c187c35b1d824a84f0d10e79473b
+  trial_run_ref: objects/cb/cb488ab381982ded56f5808387703d7e9ef8c187c35b1d824a84f0d10e79473b.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: a177070695295e927739610a64c73c9b8c14af6ae3201bfdb2451af6650944cc
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/15/15fe00d14eb31134fdffdc1ac207a3f4ef892722b8f23d7cb510c702a61f6069.json
+  artifact_sha256: 15fe00d14eb31134fdffdc1ac207a3f4ef892722b8f23d7cb510c702a61f6069
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: NOT_APPLICABLE

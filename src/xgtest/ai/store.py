@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from xgtest.ai.models import JobEvent, TestJob
+from xgtest.ai.models import JobAbandonment, JobEvent, TestJob
 
 _locks_guard = threading.Lock()
 _locks: dict[str, threading.Lock] = {}
@@ -128,3 +128,22 @@ class JobStore:
                 except (OSError, ValueError):
                     items.append({"job_id": directory.name, "goal": "", "state": "BLOCKED", "error": "JOB_STATE_INVALID"})
         return items
+
+    def terminal_abandoned_checkpoint(self, job_id: str) -> bool:
+        """Recognize an explicitly abandoned legacy checkpoint even if its event model is stale.
+
+        This is only used to release the single mutable-job slot. It never repairs,
+        rewrites, or resumes the invalid event stream.
+        """
+        try:
+            state = json.loads((self.directory(job_id) / "state.json").read_text(encoding="utf-8"))
+            abandonment = JobAbandonment.model_validate(state.get("abandonment"))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return False
+        return (
+            state.get("job_id") == job_id
+            and state.get("state") in {"FAILED", "COMPLETED"}
+            and state.get("current_action") is None
+            and "JOB_ABANDONED_BY_OPERATOR" in state.get("blockers", [])
+            and abandonment.previous_state in {"PLANNED", "RUNNING", "WAITING_APPROVAL", "BLOCKED"}
+        )

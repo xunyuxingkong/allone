@@ -20,7 +20,7 @@ from xgtest.design.model import TestModel
 
 
 TEMPLATE_ID = "query.filter.default"
-TEMPLATE_VERSION = "1"
+TEMPLATE_VERSION = "2"
 
 # Ranks are the fixture's key values; rank 2 is the comparison boundary. Rank 4
 # exists only so arithmetic/conversion predicates have a row beyond the bound.

@@ -1,0 +1,68 @@
+metadata:
+  id: QUERY.FILTER.EA68A2D3
+  title: Generated FILTER ee285ed3
+  module: query
+  feature: query
+  subfeature: filter
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - filter
+  - generated
+coverage:
+- claim_id: filter_ee285ed3e1b2
+  model_id: query.filter
+  model_version: '1'
+  assignment:
+    datatype: int
+    interaction: or
+    null_handling: filtered_null
+    operator: none
+    predicate: is_null
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.filter
+  model_version: '1'
+  template_id: query.filter.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 3c500fc5e728ba794744ea3ffa0a21bcc5356243534958f93da1c28d673a397b
+oracle:
+  kind: known_result
+  reference: filter-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT d.k AS k, d.label AS label FROM (SELECT CAST(1 AS INTEGER) AS k, 'r1'
+    AS label UNION ALL SELECT CAST(2 AS INTEGER) AS k, 'r2' AS label UNION ALL SELECT
+    CAST(3 AS INTEGER) AS k, 'r3' AS label UNION ALL SELECT CAST(4 AS INTEGER) AS
+    k, 'x4' AS label UNION ALL SELECT NULL AS k, 'rn' AS label) d WHERE (d.k IS NULL)
+    OR d.k IS NULL
+  expected:
+    rows:
+    - - null
+      - rn
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: b92d425a7618cf42c17d42a59b7e2acd5e3d4f517d14758455a529d2e5794bd9
+  static_validation_hash: 97a8540d67b9925e156f714439f196b7713bdb65212c3066489ce8bf507d749f
+  trial_run_hash: 967957b06d541343284468accec4dc5c9726d5ab5f9b0e798dcafba2cd81e464
+  trial_artifact_sha256: 3e330d1603994ad656e32e74fb70c4a3c01609bf2d538aae581dc64436a12232
+  trial_run_ref: objects/3e/3e330d1603994ad656e32e74fb70c4a3c01609bf2d538aae581dc64436a12232.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: b92d425a7618cf42c17d42a59b7e2acd5e3d4f517d14758455a529d2e5794bd9
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/9c/9c1881ad64ff52e999e3e0574130dbb5822aa6cc425a2af0fbfc1de517386a4c.json
+  artifact_sha256: 9c1881ad64ff52e999e3e0574130dbb5822aa6cc425a2af0fbfc1de517386a4c
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: NOT_APPLICABLE

@@ -1,0 +1,70 @@
+metadata:
+  id: QUERY.SORT_LIMIT.B7A96637
+  title: Generated SORT_LIMIT 89faeaa5
+  module: query
+  feature: query
+  subfeature: sort_limit
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - sort_limit
+  - generated
+coverage:
+- claim_id: sort_limit_89faeaa57ff3
+  model_id: query.sort_limit
+  model_version: '1'
+  assignment:
+    composition: with_filter
+    limit_kind: limit_offset
+    null_ordering: none
+    order_direction: desc
+    sort_columns: multi
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.sort_limit
+  model_version: '1'
+  template_id: query.sort_limit.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 48cfb4c1e2b89772d5c66ffcfe9d8cf96c9f44b08df736a43379fa7618b31e23
+oracle:
+  kind: known_result
+  reference: sort_limit-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT q.label AS label, q.k AS k FROM (SELECT 'r1' AS label, CAST(1 AS INTEGER)
+    AS k, CAST(4 AS INTEGER) AS t UNION ALL SELECT 'r2' AS label, CAST(2 AS INTEGER)
+    AS k, CAST(1 AS INTEGER) AS t UNION ALL SELECT 'rn' AS label, NULL AS k, CAST(0
+    AS INTEGER) AS t) q WHERE q.k IS NULL OR q.k < 3 ORDER BY q.k DESC, q.t DESC LIMIT
+    2 OFFSET 1
+  expected:
+    rows:
+    - - r2
+      - 2
+    - - r1
+      - 1
+  comparison:
+    mode: exact
+validation_evidence:
+  semantic_hash: 3e5372a9d6cee2ea08044b05d69d64dc191537ad052f4e3abf1374ee65622c7c
+  static_validation_hash: 74ee93192c41dcccad21adb7eba661fb3102eb4d7e8200362ec12ce969720e4b
+  trial_run_hash: 9ff1372bd819f44700bf8f607a00ef9ff20124166fabf1495028c2d354f4b016
+  trial_artifact_sha256: e568cc83de8aa4ff2f8b729f17ba1e75852c61d5940e5705a0f74bc2cc5cd7b8
+  trial_run_ref: objects/e5/e568cc83de8aa4ff2f8b729f17ba1e75852c61d5940e5705a0f74bc2cc5cd7b8.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 3e5372a9d6cee2ea08044b05d69d64dc191537ad052f4e3abf1374ee65622c7c
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/55/55cebe679a998ad7a50019c1883003e88ba25324661f8dd9e75143029b29937e.json
+  artifact_sha256: 55cebe679a998ad7a50019c1883003e88ba25324661f8dd9e75143029b29937e
+  checks:
+  - mutation_id: reverse_asc_to_desc
+    status: NOT_APPLICABLE

@@ -5,7 +5,7 @@ metadata:
   feature: query
   subfeature: subquery
   level: P1
-  status: draft
+  status: review
   timeout: 30s
   isolation: session
   tags:
@@ -42,10 +42,22 @@ steps:
     'o2' AS label, 'b' AS k UNION ALL SELECT 'o3' AS label, 'c' AS k) o WHERE o.k
     = ANY (SELECT 'z' AS k WHERE o.k = 'z')
   expected:
-    rows:
-    - - o1
+    rows: []
   comparison:
     mode: rowsort
 validation_evidence:
-  semantic_hash: a0ba8ca6931be9d2b665f83b1bebbcb0306811167317a55aaf774bb01b3332aa
-  static_validation_hash: e44c3874482d9d9220e4a2556120ebdc500a6002a2d9a792113ca885c6acf759
+  semantic_hash: 159f596f277c230e2e553ed670c6cf64d07f5b603ad2eaa6f139b4cc25033d17
+  static_validation_hash: 12505eca11371886e022ee22a39ce62aaf638056392556fc3a738e6e3df7b134
+  trial_run_hash: f988fb9dc8d121eee8bf2449f8738c56f2874706d4242cd44b355c98ed84d113
+  trial_artifact_sha256: 057ce9cdc15eb4cda198c2cac10518704ee4725435c114bee362f3af16c6cafc
+  trial_run_ref: objects/05/057ce9cdc15eb4cda198c2cac10518704ee4725435c114bee362f3af16c6cafc.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 159f596f277c230e2e553ed670c6cf64d07f5b603ad2eaa6f139b4cc25033d17
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/f6/f6d48e4829a66359f68476530069a3a59496f6a75013dc94971443cec08e3277.json
+  artifact_sha256: f6d48e4829a66359f68476530069a3a59496f6a75013dc94971443cec08e3277
+  checks:
+  - mutation_id: flip_in_negation
+    status: NOT_APPLICABLE

@@ -19,7 +19,7 @@ from xgtest.design.model import TestModel
 
 
 TEMPLATE_ID = "query.sort_limit.default"
-TEMPLATE_VERSION = "1"
+TEMPLATE_VERSION = "2"
 
 # Unsorted fixture: (label, key, tiebreak). The NULL key exercises null_ordering.
 _ROWS = (("r3", 3, 2), ("r1", 1, 4), ("r2", 2, 1), ("rn", None, 0))

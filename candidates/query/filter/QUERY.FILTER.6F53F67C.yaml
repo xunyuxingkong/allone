@@ -1,0 +1,74 @@
+metadata:
+  id: QUERY.FILTER.6F53F67C
+  title: Generated FILTER b44c5b9e
+  module: query
+  feature: query
+  subfeature: filter
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - filter
+  - generated
+coverage:
+- claim_id: filter_b44c5b9e2494
+  model_id: query.filter
+  model_version: '1'
+  assignment:
+    datatype: int
+    interaction: or
+    null_handling: filtered_null
+    operator: not_equals
+    predicate: comparison
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.filter
+  model_version: '1'
+  template_id: query.filter.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 5d7e84bb339fbe1ae1930949a73deb62568b215b47c36169122b9e58658ffcb3
+oracle:
+  kind: known_result
+  reference: filter-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT d.k AS k, d.label AS label FROM (SELECT CAST(1 AS INTEGER) AS k, 'r1'
+    AS label UNION ALL SELECT CAST(2 AS INTEGER) AS k, 'r2' AS label UNION ALL SELECT
+    CAST(3 AS INTEGER) AS k, 'r3' AS label UNION ALL SELECT CAST(4 AS INTEGER) AS
+    k, 'x4' AS label UNION ALL SELECT NULL AS k, 'rn' AS label) d WHERE (d.k <> CAST(2
+    AS INTEGER)) OR d.k IS NULL
+  expected:
+    rows:
+    - - 1
+      - r1
+    - - 3
+      - r3
+    - - 4
+      - x4
+    - - null
+      - rn
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: e4ffda28f2daf4328c373b58e327a93ddacfc73e19ef63929ea3ca75b0b269a3
+  static_validation_hash: 339b0ba5bf0c9f1aa5f0fb058a9e8d5bd699acaae36dd1bbe00bfaa0066ff422
+  trial_run_hash: c78cadbb10f2789320f7f4e0e534c9822b401c9ffe1eec9ba515d9e917187e81
+  trial_artifact_sha256: fbc6d7fd95d5c5a14dcb26f659eea2f983b0a8e4a4aeb3c38165f4c07febf3a8
+  trial_run_ref: objects/fb/fbc6d7fd95d5c5a14dcb26f659eea2f983b0a8e4a4aeb3c38165f4c07febf3a8.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: e4ffda28f2daf4328c373b58e327a93ddacfc73e19ef63929ea3ca75b0b269a3
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/1c/1c5c866df4b8af1175fc96d7725f9e84380a8f3694576792bc031d17eaa5a206.json
+  artifact_sha256: 1c5c866df4b8af1175fc96d7725f9e84380a8f3694576792bc031d17eaa5a206
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: NOT_APPLICABLE

@@ -5,7 +5,7 @@ metadata:
   feature: query
   subfeature: filter
   level: P1
-  status: draft
+  status: review
   timeout: 30s
   isolation: session
   tags:
@@ -54,3 +54,16 @@ steps:
 validation_evidence:
   semantic_hash: 9c09ded83ee792c5d322e848d537961f9f1c016cf4aa2022ed585cc97b2b2256
   static_validation_hash: 21f716b0cad929fc09a81d8ca4fa388c5e5605359234cccada02eaf2ffeee980
+  trial_run_hash: 60eece524de553ed1e12cd9437dbe92f855d3dfb63fe4415a8bf560a1a9f00be
+  trial_artifact_sha256: af0b243e2c59e52cfeea7a202dc06fbbf2ef4931ac68298e79690cfde949860e
+  trial_run_ref: objects/af/af0b243e2c59e52cfeea7a202dc06fbbf2ef4931ac68298e79690cfde949860e.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 9c09ded83ee792c5d322e848d537961f9f1c016cf4aa2022ed585cc97b2b2256
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/5d/5d3b133ad33fc39484748e8863d14778298152c700180cef622681383870d32a.json
+  artifact_sha256: 5d3b133ad33fc39484748e8863d14778298152c700180cef622681383870d32a
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: NOT_APPLICABLE

@@ -1,0 +1,66 @@
+metadata:
+  id: QUERY.SUBQUERY.7421CB78
+  title: Generated SUBQUERY 9b2ebdc4
+  module: query
+  feature: query
+  subfeature: subquery
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - subquery
+  - generated
+coverage:
+- claim_id: subquery_9b2ebdc43a02
+  model_id: query.subquery
+  model_version: '1'
+  assignment:
+    correlation: correlated
+    datatype: int
+    predicate: all
+    subquery_result: with_null
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.subquery
+  model_version: '1'
+  template_id: query.subquery.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 546ecf72a9027b39bff1a832a0fe49b5113d52afcfe8fb2c821d0e7be33e0cea
+oracle:
+  kind: known_result
+  reference: subquery-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT o.label AS label FROM (SELECT 'o1' AS label, CAST(1 AS INTEGER) AS k
+    UNION ALL SELECT 'o2' AS label, CAST(2 AS INTEGER) AS k UNION ALL SELECT 'o3'
+    AS label, CAST(3 AS INTEGER) AS k) o WHERE o.k = ALL (SELECT NULL AS k WHERE o.k
+    = CAST(3 AS INTEGER))
+  expected:
+    rows:
+    - - o1
+    - - o2
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: c903c574899110483e5abe5195bfa9d68f599cb4228defcb5cd050a9c8461982
+  static_validation_hash: a8cf485570fad96de07d1652a09b164b91d58e60dff5299f8dba5c1a43a89a7c
+  trial_run_hash: 0d451b2c1c92a4cd02ffab083a5cf70441438bc3092de515f1945b7b787a6c2d
+  trial_artifact_sha256: 248073f3e282fb50f5f23802503f0b9fadf6463a1d15a8f2bdab27aaad85b507
+  trial_run_ref: objects/24/248073f3e282fb50f5f23802503f0b9fadf6463a1d15a8f2bdab27aaad85b507.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: c903c574899110483e5abe5195bfa9d68f599cb4228defcb5cd050a9c8461982
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/7b/7bda626e80e88ccf4355880dc337e79f7929b0c9a6e29eeb6293520cc5708c88.json
+  artifact_sha256: 7bda626e80e88ccf4355880dc337e79f7929b0c9a6e29eeb6293520cc5708c88
+  checks:
+  - mutation_id: flip_in_negation
+    status: NOT_APPLICABLE

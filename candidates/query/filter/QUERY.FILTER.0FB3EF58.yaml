@@ -1,0 +1,70 @@
+metadata:
+  id: QUERY.FILTER.0FB3EF58
+  title: Generated FILTER e1c3bf7c
+  module: query
+  feature: query
+  subfeature: filter
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - filter
+  - generated
+coverage:
+- claim_id: filter_e1c3bf7c3c10
+  model_id: query.filter
+  model_version: '1'
+  assignment:
+    datatype: int
+    interaction: none
+    null_handling: filtered_null
+    operator: less_than
+    predicate: comparison
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.filter
+  model_version: '1'
+  template_id: query.filter.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: a8f19ea58ec23c021d9aebf9eec9ef30ee2abc3e8215f5f78a58ab5c9fefec43
+oracle:
+  kind: known_result
+  reference: filter-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT d.k AS k, d.label AS label FROM (SELECT CAST(1 AS INTEGER) AS k, 'r1'
+    AS label UNION ALL SELECT CAST(2 AS INTEGER) AS k, 'r2' AS label UNION ALL SELECT
+    CAST(3 AS INTEGER) AS k, 'r3' AS label UNION ALL SELECT CAST(4 AS INTEGER) AS
+    k, 'x4' AS label UNION ALL SELECT NULL AS k, 'rn' AS label) d WHERE d.k < CAST(2
+    AS INTEGER)
+  expected:
+    rows:
+    - - 1
+      - r1
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: ff6175ba1c22f13aa12edf3f1cfc4519f571eab7b5a3e067995c56a3db19248b
+  static_validation_hash: 58635d2773c4fe49048f606f932a81b5b870d69595a95d5e2e85f83f3fa9b07e
+  trial_run_hash: 7ae44f2d85a7f5ae3ffe102b87c7fcbca494c3ba6af2cb9538d2ede313286d2e
+  trial_artifact_sha256: a012b34bdfcb521868c106a1dc37f9227280b63215e83964ded66c86229094bb
+  trial_run_ref: objects/a0/a012b34bdfcb521868c106a1dc37f9227280b63215e83964ded66c86229094bb.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: ff6175ba1c22f13aa12edf3f1cfc4519f571eab7b5a3e067995c56a3db19248b
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/f2/f22a9adb20cdbc6d919207253d482abbd7f4030598b246a71a13433030703e9b.json
+  artifact_sha256: f22a9adb20cdbc6d919207253d482abbd7f4030598b246a71a13433030703e9b
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: KILLED
+    original_hash: 977a587a9765a49f0b81f851e5e0be625ce626d7149614b75f86224701f0bff1
+    mutated_hash: fe393ac0ca21068395b61ec961f146e80b9154881d174155b6e32d5a7826d376

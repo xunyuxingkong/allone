@@ -5,7 +5,7 @@ metadata:
   feature: query
   subfeature: filter
   level: P1
-  status: draft
+  status: review
   timeout: 30s
   isolation: session
   tags:
@@ -43,7 +43,7 @@ steps:
     AS label UNION ALL SELECT DATE '2020-01-02' AS k, 'r2' AS label UNION ALL SELECT
     DATE '2020-01-03' AS k, 'r3' AS label UNION ALL SELECT DATE '2020-01-04' AS k,
     'x4' AS label UNION ALL SELECT NULL AS k, 'rn' AS label) d WHERE NOT (CAST(d.k
-    AS VARCHAR) = '2020-01-02')
+    AS VARCHAR) = '2020-01-02 00:00:00')
   expected:
     rows:
     - - '2020-01-01'
@@ -52,10 +52,21 @@ steps:
       - r3
     - - '2020-01-04'
       - x4
-    - - null
-      - rn
   comparison:
     mode: rowsort
 validation_evidence:
-  semantic_hash: 837f6fca9374dcc27425818aeeb6c2a4be2f7fbc693eae365b350fb6b00ae265
-  static_validation_hash: 2ec4c8faf02cf88a8cd90c03f6e30fb295f62c4e2eaa556dce923b8a6a199166
+  semantic_hash: 0c705b7872a6f38023f5a8f0e3c12cb107eeacb414875ecea0d954ea09abb692
+  static_validation_hash: 6d9d9b438ba416d33a671bbbc7f4b815299b0da1c6a13f51345bcf96c274f3fd
+  trial_run_hash: 037c858ce3bc61e3d328c53b76567ef5ccd6f9f0bf007d0d4fc6204a6a9ccf01
+  trial_artifact_sha256: 8d185546bc900a934e69f52cdfe8924de1acbdbebab63679c7d816a6d987fc03
+  trial_run_ref: objects/8d/8d185546bc900a934e69f52cdfe8924de1acbdbebab63679c7d816a6d987fc03.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 0c705b7872a6f38023f5a8f0e3c12cb107eeacb414875ecea0d954ea09abb692
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/21/2148f6b0f6f49d11b62b6481c63610b3b0876cd14b3493e5785be40fc4d1fd5b.json
+  artifact_sha256: 2148f6b0f6f49d11b62b6481c63610b3b0876cd14b3493e5785be40fc4d1fd5b
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: NOT_APPLICABLE

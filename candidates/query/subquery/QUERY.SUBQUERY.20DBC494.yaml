@@ -1,0 +1,67 @@
+metadata:
+  id: QUERY.SUBQUERY.20DBC494
+  title: Generated SUBQUERY b5ceb134
+  module: query
+  feature: query
+  subfeature: subquery
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - subquery
+  - generated
+coverage:
+- claim_id: subquery_b5ceb1342910
+  model_id: query.subquery
+  model_version: '1'
+  assignment:
+    correlation: correlated
+    datatype: date
+    predicate: not_exists
+    subquery_result: non_matching
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.subquery
+  model_version: '1'
+  template_id: query.subquery.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 1b2782b671fc16457244edfde034024e75ebaf4531e62341578d2ac6bc25a245
+oracle:
+  kind: known_result
+  reference: subquery-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT o.label AS label FROM (SELECT 'o1' AS label, DATE '2020-01-01' AS k
+    UNION ALL SELECT 'o2' AS label, DATE '2020-01-02' AS k UNION ALL SELECT 'o3' AS
+    label, DATE '2020-01-03' AS k) o WHERE NOT EXISTS (SELECT DATE '2020-01-04' AS
+    k WHERE o.k = DATE '2020-01-04')
+  expected:
+    rows:
+    - - o1
+    - - o2
+    - - o3
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: d13d5a3410ed419920f666b0d0c1ff0069f4ae7da7740a91693a79e3567a01b8
+  static_validation_hash: de4fa3402f91714ec9d4632123d729cdcedee4ad4cdf5d4d8cbed1857f5fde1f
+  trial_run_hash: 9e8988bfeea388de4622c42168ce0b7b19d4b234b21703992dad813479dd196b
+  trial_artifact_sha256: a5d5b8306796579d3994810c238564c8e58615f3f75c878059436f430dbcee6e
+  trial_run_ref: objects/a5/a5d5b8306796579d3994810c238564c8e58615f3f75c878059436f430dbcee6e.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: d13d5a3410ed419920f666b0d0c1ff0069f4ae7da7740a91693a79e3567a01b8
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/34/34808017f36fa7edb83516fbffab1701d84f4f1a79ecbde75c8c68e8dc22ef27.json
+  artifact_sha256: 34808017f36fa7edb83516fbffab1701d84f4f1a79ecbde75c8c68e8dc22ef27
+  checks:
+  - mutation_id: flip_in_negation
+    status: NOT_APPLICABLE

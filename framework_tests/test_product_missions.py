@@ -158,12 +158,14 @@ def test_ai_summary_reflects_recorded_explanation_and_failure(service):
         {"category": "RUNTIME_ENVIRONMENT", "failure_summary": "数据库端口连接超时",
          "likely_area": "目标数据库主机不可达", "recommended_action": "确认端口连通后 resume", "confidence": 0.9})
     summary = service.ai_summary(mission_id)
-    assert summary["summary"] == "本轮只做了环境预检，数据库不可达。"
+    assert summary["summary"] == "join: 本轮只做了环境预检，数据库不可达。"
     assert summary["failure_analysis"]["category"] == "RUNTIME_ENVIRONMENT"
     assert summary["failure_analysis"]["confidence"] == 0.9
     # Presentation is a copy of the recorded artifact; it does not alter the job.
     stored = controller.store.load(job_id)
-    assert stored.failure_analysis == FailureAnalysis.model_validate(summary["failure_analysis"])
+    assert stored.failure_analysis == FailureAnalysis.model_validate(
+        {key: value for key, value in summary["failure_analysis"].items() if key != "feature"}
+    )
 
 
 def test_filter_mission_starts_a_job_scoped_to_filter(service):
@@ -179,6 +181,21 @@ def test_filter_mission_starts_a_job_scoped_to_filter(service):
     # The JOIN default is untouched: a default job still scopes to join.
     join_job = service.controller.create("default", {"intent": "query.status"})["job_id"]
     assert service.controller.services(join_job)[0].ctx.scope.feature == "join"
+
+
+def test_db_worker_resolves_and_rejects_mismatched_feature_scope(service):
+    from xgtest.application.db_worker import _request_scope
+    job = service.controller.create("filter worker", {"intent": "query.full_test", "features": ["filter"]})
+    request = {"job_id": job["job_id"], "feature": "filter", "model_id": "query.filter",
+               "scope_id": "query.filter.review"}
+    loaded, plugin, scope = _request_scope(service.root, request)
+    assert loaded.job_id == job["job_id"] and plugin.scope.feature == "filter"
+    assert scope.feature == "filter" and scope.model_id == "query.filter"
+    with pytest.raises(ValueError, match="DB_REQUEST_SCOPE_MISMATCH"):
+        _request_scope(service.root, {**request, "scope_id": "query.join.review"})
+    with pytest.raises(ValueError, match="DB_REQUEST_JOB_FEATURE_MISMATCH"):
+        _request_scope(service.root, {**request, "feature": "join", "model_id": "query.join",
+                                      "scope_id": "query.join.review"})
 
 
 def test_aggregate_mission_starts_a_job_scoped_to_aggregate(service):
@@ -204,6 +221,73 @@ def test_sort_limit_mission_starts_a_job_scoped_to_sort_limit(service):
     job_id = service.start(created["mission"]["mission_id"])["mission"]["job_id"]
     assert service.controller.store.load(job_id).intent.features == ["sort_limit"]
     assert service.controller.services(job_id)[0].ctx.scope.feature == "sort_limit"
+
+
+def test_multi_feature_mission_creates_one_child_job_per_feature(service):
+    mission = service.create({**DEFINITION, "features": ["filter", "aggregate", "subquery"]})
+    started = service.start(mission["mission"]["mission_id"])
+    children = started["feature_jobs"]
+    assert {item["feature"] for item in children} == {"filter", "aggregate", "subquery"}
+    assert len({item["job_id"] for item in children}) == 3
+    for child in children:
+        job = service.controller.store.load(child["job_id"])
+        assert job.intent.mission_id == mission["mission"]["mission_id"]
+        assert job.intent.features == [child["feature"]]
+        assert service.controller.services(child["job_id"])[0].ctx.scope.feature == child["feature"]
+
+
+def test_multi_feature_mission_exposes_approval_evidence_by_feature(service):
+    mission = service.create({**DEFINITION, "features": ["filter", "aggregate"]})
+    view = service.start(mission["mission"]["mission_id"])
+    approvals = view["approval_review"]["approval_reviews_by_feature"]
+    assert set(approvals) == {"filter", "aggregate"}
+    assert all(item["status"] == "NOT_READY" for item in approvals.values())
+    assert "manifest_id" not in view["approval_review"]
+
+
+def test_retry_supersedes_old_attempt_for_resume_and_execute(service):
+    mission_id = service.create(DEFINITION)["mission"]["mission_id"]
+    first = service.start(mission_id)["feature_jobs"][0]
+    old = service.controller.store.load(first["job_id"])
+    with service.controller.store.lock(old.job_id):
+        old = service.controller.store.save(old.model_copy(update={"state": "BLOCKED"}), "ACTION_FINISHED")
+    retried = service.retry_feature(mission_id, "join")
+    latest = next(item for item in retried["feature_jobs"] if item["is_latest"])
+    assert latest["attempt"] == 2 and latest["job_id"] != old.job_id
+    with pytest.raises(ValueError, match="MISSION_CHILD_ATTEMPT_SUPERSEDED"):
+        service.controller.resume(old.job_id, old.revision)
+    with pytest.raises(ValueError, match="MISSION_CHILD_ATTEMPT_SUPERSEDED"):
+        service.controller.execute(old.job_id, {"request_id": "old-attempt", "expected_revision": old.revision,
+                                                "action": {"action": "project.inspect", "reason": "检查当前项目状态"}})
+
+
+def test_parent_mission_remains_running_until_every_latest_child_completes(service):
+    mission_id = service.create({**DEFINITION, "features": ["filter", "aggregate"]})["mission"]["mission_id"]
+    started = service.start(mission_id)
+    first, second = [service.controller.store.load(item["job_id"]) for item in started["feature_jobs"]]
+    with service.controller.store.lock(first.job_id):
+        service.controller.store.save(first.model_copy(update={"state": "COMPLETED"}), "FINISHED")
+    assert service.view(mission_id)["state"] == "RUNNING"
+    with service.controller.store.lock(second.job_id):
+        service.controller.store.save(second.model_copy(update={"state": "COMPLETED"}), "FINISHED")
+    assert service.view(mission_id)["state"] == "COMPLETED"
+
+
+def test_multi_feature_summary_aggregates_latest_child_counts(service):
+    from xgtest.ai.models import ActionResult
+    mission_id = service.create({**DEFINITION, "features": ["filter", "aggregate"]})["mission"]["mission_id"]
+    started = service.start(mission_id)
+    for index, child in enumerate(started["feature_jobs"], start=1):
+        job = service.controller.store.load(child["job_id"])
+        regression = ActionResult(action="module.regression", status="PASS",
+            outputs={"case_count": index * 10, "sql_count": index * 25,
+                     "failures": [{}] * (index - 1)})
+        with service.controller.store.lock(job.job_id):
+            service.controller.store.save(job.model_copy(update={"action_results": [regression]}), "ACTION_FINISHED")
+    summary = service.view(mission_id)["feature_summary"]
+    assert summary["case_count"] == 30
+    assert summary["sql_count"] == 75
+    assert summary["failure_count"] == 1
 
 
 def test_exploration_briefing_classifies_gaps_and_stays_advisory():

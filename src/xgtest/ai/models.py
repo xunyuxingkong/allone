@@ -20,7 +20,7 @@ class TestIntent(StrictModel):
     allow_candidate_generation: bool = True
     allow_trial: bool = True
     allow_promotion: bool = True
-    # One Job owns one feature scope. A parent Mission may coordinate several child Jobs.
+    # New Jobs own one feature scope. Older terminal records may contain a multi-feature intent.
     features: list[Literal["join", "filter", "aggregate", "subquery", "sort_limit"]] = Field(default_factory=lambda: ["join"], min_length=1)
     strategy: Literal["SMOKE", "STANDARD", "FULL", "AI_EXPLORATORY"] = "STANDARD"
     data_scale: Literal["SMALL", "MEDIUM", "LARGE"] = "SMALL"
@@ -28,8 +28,6 @@ class TestIntent(StrictModel):
 
     @model_validator(mode="after")
     def one_feature_per_job(self):
-        if len(self.features) != 1:
-            raise ValueError("JOB_FEATURE_SCOPE_MUST_BE_SINGLE")
         if len(set(self.risk_focus)) != len(self.risk_focus):
             raise ValueError("JOB_RISK_FOCUS_DUPLICATE")
         return self

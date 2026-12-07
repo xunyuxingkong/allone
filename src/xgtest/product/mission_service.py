@@ -1,4 +1,6 @@
 """Compose missions with Core state. This layer arranges values; Core still decides them."""
+from __future__ import annotations
+
 import uuid
 import json
 from pathlib import Path
@@ -124,8 +126,8 @@ class MissionService:
             latest = self._latest_refs(mission).get(feature)
             if latest is None:
                 raise ValueError("MISSION_FEATURE_JOB_NOT_STARTED")
-            previous = self.controller.store.load(latest.job_id)
-            if previous.state not in {"BLOCKED", "FAILED"}:
+            previous_state = self.controller.status(latest.job_id)["state"]
+            if previous_state not in {"BLOCKED", "FAILED"}:
                 raise ValueError("MISSION_FEATURE_RETRY_REQUIRES_FAILED_JOB")
             job = self._create_feature_job(mission, feature)
             refs = self._job_refs(mission)
@@ -241,7 +243,7 @@ class MissionService:
                 feature_briefs.append({"feature": feature, "status": "UNAVAILABLE"})
         if len(mission.features) == 1:
             return ({key: value for key, value in feature_briefs[0].items() if key != "feature"}
-                    if feature_briefs else {"features": []})
+                    if feature_briefs else brief({}, [], 0))
         return {"mission_id": mission_id, "features": feature_briefs}
 
     def _feature_job_views(self, mission: TestMission) -> list[dict]:
@@ -276,6 +278,7 @@ class MissionService:
                 "failure_count": len(regression.outputs.get("failures", []) or []) if regression else None,
                 "coverage": ({**coverage_result.outputs, "status": coverage_result.status} if coverage_result else None),
                 "approval_status": review.get("status", "NOT_READY"),
+                "approval_review": review,
                 "ai_findings_count": findings, "blockers": list(dict.fromkeys([*job.blockers, *(
                     regression.blockers if regression else [])])),
             })
@@ -350,16 +353,34 @@ class MissionService:
             "WAITING_APPROVAL": "至少一个 Feature 已进入人工审批门禁。",
             "NOT_READY": "仍有 Feature 尚未完成审批准备。",
         }[aggregate_approval]
-        approval_evidence = approval_review.get("evidence", {})
         aggregate_blockers = list(dict.fromkeys([
-            *approval_evidence.get("blockers", []),
+            *(blocker for item in latest_views
+              for blocker in item.get("approval_review", {}).get("evidence", {}).get("blockers", [])),
             *(blocker for item in latest_views for blocker in item.get("blockers", [])),
         ]))
-        approval_review = {**approval_review, "status": aggregate_approval,
-                           "reason": aggregate_reason if len(mission.features) > 1 else approval_review.get("reason"),
-                           "evidence": {**approval_evidence, "blockers": aggregate_blockers},
-                           "feature_reviews": approval_by_feature,
-                           "untested_scope": [feature for feature in mission.features if feature not in covered]}
+        approval_reviews_by_feature = {
+            feature: latest_by_feature.get(feature, {}).get(
+                "approval_review", {"status": "NOT_READY", "reason": "该 Feature 尚无最新子任务。"}
+            )
+            for feature in mission.features
+        }
+        if len(mission.features) > 1:
+            # Parent approval is an aggregate only. Child manifest/plan/evidence stay
+            # inside approval_reviews_by_feature and are never presented as parent proof.
+            approval_review = {
+                "status": aggregate_approval, "reason": aggregate_reason,
+                "feature_reviews": approval_by_feature,
+                "approval_reviews_by_feature": approval_reviews_by_feature,
+                "evidence": {"blockers": aggregate_blockers},
+                "untested_scope": [feature for feature in mission.features if feature not in covered],
+            }
+        else:
+            approval_review = {**approval_review, "status": aggregate_approval,
+                               "reason": approval_review.get("reason"),
+                               "evidence": {**approval_review.get("evidence", {}), "blockers": aggregate_blockers},
+                               "feature_reviews": approval_by_feature,
+                               "approval_reviews_by_feature": approval_reviews_by_feature,
+                               "untested_scope": [feature for feature in mission.features if feature not in covered]}
         estimate_parts = [strategy_estimate(mission.strategy, feature) for feature in mission.features]
         estimate = {"strategy": mission.strategy,
                     "case_min": sum(item["case_min"] for item in estimate_parts),

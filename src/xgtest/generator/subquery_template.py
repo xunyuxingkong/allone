@@ -19,7 +19,7 @@ from xgtest.design.model import TestModel
 
 
 TEMPLATE_ID = "query.subquery.default"
-TEMPLATE_VERSION = "1"
+TEMPLATE_VERSION = "2"
 
 # Outer rows (label, key-rank): key 1 matches the inner match value, keys 2 and 3
 # are decoys, so a predicate that keys on "matches the subquery" is discriminating.

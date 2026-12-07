@@ -5,7 +5,7 @@ metadata:
   feature: query
   subfeature: subquery
   level: P1
-  status: draft
+  status: review
   timeout: 30s
   isolation: session
   tags:
@@ -43,10 +43,22 @@ steps:
     label, DATE '2020-01-03' AS k) o WHERE o.k = ANY (SELECT DATE '2020-01-04' AS
     k WHERE o.k = DATE '2020-01-04')
   expected:
-    rows:
-    - - o1
+    rows: []
   comparison:
     mode: rowsort
 validation_evidence:
-  semantic_hash: 4ebe0162a817295f899a8d0cb2ae2aeca0bdf4b495d338022146bdeba7867ee5
-  static_validation_hash: 04059812bdd1a9e412c0da22fa0e11a7fe5f4af257b1025168ba55618a50f40f
+  semantic_hash: ac0d48f63f11235dc0ecce0a3d4af47ab76d577591b514b3501c6e64d4c3d248
+  static_validation_hash: 43ecd4229ce200f8f20ee0419fafdd489a685ad1d708efecc3f713d951541184
+  trial_run_hash: 19b27cbe3f388a3472e62b23b6ca891733b976ca33383ef2ebf2219df515b03b
+  trial_artifact_sha256: 87f79f62896b82659c46f76439abe064f8472dfc19a37a75633b356093d13d38
+  trial_run_ref: objects/87/87f79f62896b82659c46f76439abe064f8472dfc19a37a75633b356093d13d38.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: ac0d48f63f11235dc0ecce0a3d4af47ab76d577591b514b3501c6e64d4c3d248
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/cd/cdbe6cb015d71b9dde21317075a50433d85ba1057d9e4a11c57351bf3547728b.json
+  artifact_sha256: cdbe6cb015d71b9dde21317075a50433d85ba1057d9e4a11c57351bf3547728b
+  checks:
+  - mutation_id: flip_in_negation
+    status: NOT_APPLICABLE

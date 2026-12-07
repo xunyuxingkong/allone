@@ -1,0 +1,69 @@
+metadata:
+  id: QUERY.FILTER.7E96B8BB
+  title: Generated FILTER 9df83cf4
+  module: query
+  feature: query
+  subfeature: filter
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - filter
+  - generated
+coverage:
+- claim_id: filter_9df83cf41c3e
+  model_id: query.filter
+  model_version: '1'
+  assignment:
+    datatype: date
+    interaction: or
+    null_handling: none
+    operator: less_than
+    predicate: boolean_combination
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.filter
+  model_version: '1'
+  template_id: query.filter.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: dad2bedf121b5ec95258e75f8b78c2a801ed3754c222b34b264642124ea5a380
+oracle:
+  kind: known_result
+  reference: filter-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT d.k AS k, d.label AS label FROM (SELECT DATE '2020-01-01' AS k, 'r1'
+    AS label UNION ALL SELECT DATE '2020-01-02' AS k, 'r2' AS label UNION ALL SELECT
+    DATE '2020-01-03' AS k, 'r3' AS label UNION ALL SELECT DATE '2020-01-04' AS k,
+    'x4' AS label) d WHERE (d.k <= DATE '2020-01-02') OR d.k IS NULL
+  expected:
+    rows:
+    - - '2020-01-01'
+      - r1
+    - - '2020-01-02'
+      - r2
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: e971a1fd3f9fcd8ba7f7ee21d25b89b6fd016726a41dd9d6480ee35dc52879b5
+  static_validation_hash: fa2cad8a4914fb6c5753453b3fb83fb099751d598e41d2d859a6106e69339526
+  trial_run_hash: 9237a4f136bab693737326a7c1fa9c55564c24417e1c5aff03e5cb5f9009c67a
+  trial_artifact_sha256: 5b874b6cbbc9e5efcec486b3492c63bc830dc0d8dc8f9a53416ffb5353c58f93
+  trial_run_ref: objects/5b/5b874b6cbbc9e5efcec486b3492c63bc830dc0d8dc8f9a53416ffb5353c58f93.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: e971a1fd3f9fcd8ba7f7ee21d25b89b6fd016726a41dd9d6480ee35dc52879b5
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/7d/7dfd6450f61370873702b0555196c4001f32a99943ee71b5251ba25bed5e9fc1.json
+  artifact_sha256: 7dfd6450f61370873702b0555196c4001f32a99943ee71b5251ba25bed5e9fc1
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: NOT_APPLICABLE

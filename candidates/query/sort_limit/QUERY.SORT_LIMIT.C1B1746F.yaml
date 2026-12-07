@@ -1,0 +1,71 @@
+metadata:
+  id: QUERY.SORT_LIMIT.C1B1746F
+  title: Generated SORT_LIMIT e9232ad4
+  module: query
+  feature: query
+  subfeature: sort_limit
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - sort_limit
+  - generated
+coverage:
+- claim_id: sort_limit_e9232ad46cec
+  model_id: query.sort_limit
+  model_version: '1'
+  assignment:
+    composition: with_join
+    limit_kind: limit_only
+    null_ordering: none
+    order_direction: none
+    sort_columns: single
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.sort_limit
+  model_version: '1'
+  template_id: query.sort_limit.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: e7418bff9309f8228092ab1504e13781ae0fba8878bcb0d0588849db8f72700c
+oracle:
+  kind: known_result
+  reference: sort_limit-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT q.label AS label, q.k AS k FROM (SELECT 'r3' AS label, CAST(3 AS INTEGER)
+    AS k, CAST(2 AS INTEGER) AS t UNION ALL SELECT 'r1' AS label, CAST(1 AS INTEGER)
+    AS k, CAST(4 AS INTEGER) AS t UNION ALL SELECT 'r2' AS label, CAST(2 AS INTEGER)
+    AS k, CAST(1 AS INTEGER) AS t UNION ALL SELECT 'rn' AS label, NULL AS k, CAST(0
+    AS INTEGER) AS t) q JOIN (SELECT 1 AS probe) p ON (q.k IS NULL OR q.k >= 1) LIMIT
+    2
+  expected:
+    rows:
+    - - r3
+      - 3
+    - - r1
+      - 1
+  comparison:
+    mode: exact
+validation_evidence:
+  semantic_hash: 6b00179270de6444b1ac95192c2a2221e3ff4e55c1be4a19ea7c88a262c62151
+  static_validation_hash: aa49845a55a66452facd1dcfcbf9be5c39eeb9ccd907cd61a6f9feb8b0446ec0
+  trial_run_hash: c9ad55631d5434a6252629cf2859433413280f4cb07e2699d65491d4a201bc64
+  trial_artifact_sha256: 58337ee91e4c5ea223e18c7ca3a2ccfef4faefb3da6277611f0f1cfbe2043d84
+  trial_run_ref: objects/58/58337ee91e4c5ea223e18c7ca3a2ccfef4faefb3da6277611f0f1cfbe2043d84.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 6b00179270de6444b1ac95192c2a2221e3ff4e55c1be4a19ea7c88a262c62151
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/3f/3f1a91b1b4379ecb7e2e41bbf77b141aed576c6241d6e85f5c385a26dcaf43bc.json
+  artifact_sha256: 3f1a91b1b4379ecb7e2e41bbf77b141aed576c6241d6e85f5c385a26dcaf43bc
+  checks:
+  - mutation_id: reverse_asc_to_desc
+    status: NOT_APPLICABLE

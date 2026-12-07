@@ -37,6 +37,10 @@ class JobController:
 
     def create(self, goal, intent, *, mission_child=False):
         intent = TestIntent.model_validate(intent)
+        # Keep the one-feature-per-child invariant at the creation boundary while
+        # allowing persisted legacy terminal Jobs to remain readable.
+        if len(intent.features) != 1:
+            raise ValueError("JOB_FEATURE_SCOPE_MUST_BE_SINGLE")
         if mission_child:
             if intent.mission_id is None or intent.intent == "query.status":
                 raise ValueError("MISSION_CHILD_INTENT_INVALID")
@@ -53,9 +57,17 @@ class JobController:
     def assert_mutable_slot(self, current_job_id=None, mission_id=None):
         for item in self.store.list():
             if item["job_id"] == current_job_id: continue
-            if item.get("error"): raise ValueError("MUTABLE_JOB_STATE_INVALID")
+            if item.get("error"):
+                if self.store.terminal_abandoned_checkpoint(item["job_id"]):
+                    continue
+                raise ValueError("MUTABLE_JOB_STATE_INVALID")
             existing = self.store.load(item["job_id"])
             if mission_id is not None and existing.intent.mission_id == mission_id:
+                continue
+            # A Job bound to a different control-plane source cannot execute or
+            # resume. Keep it visible and blocked, but do not let it reserve the
+            # mutable slot forever after a code update.
+            if self.identity_error(existing):
                 continue
             if existing.intent.intent != "query.status" and (
                 existing.state not in {"COMPLETED", "FAILED"} or existing.current_action is not None):
@@ -69,6 +81,23 @@ class JobController:
 
     def guard_job(self, job):
         if job.abandonment is not None: raise ValueError("JOB_ABANDONED")
+        if job.intent.mission_id is not None:
+            from xgtest.product.store import MissionStore
+            mission_store = MissionStore(self.root / "artifacts/missions")
+            try:
+                mission = mission_store.load(job.intent.mission_id)
+            except (OSError, ValueError) as error:
+                raise ValueError("MISSION_CHILD_STATE_UNAVAILABLE") from error
+            latest = {}
+            refs = mission.child_jobs
+            if not refs and mission.job_id:
+                from xgtest.product.contracts import MissionChildJob
+                refs = [MissionChildJob(feature=mission.features[0], job_id=mission.job_id, attempt=1)]
+            for ref in refs:
+                if ref.feature not in latest or ref.attempt > latest[ref.feature].attempt:
+                    latest[ref.feature] = ref
+            if not any(ref.job_id == job.job_id for ref in latest.values()):
+                raise ValueError("MISSION_CHILD_ATTEMPT_SUPERSEDED")
         error = self.identity_error(job)
         if error:
             if job.state != "BLOCKED" or job.blockers != [error]:
@@ -321,8 +350,8 @@ class JobController:
         with self.store.execution_lock(), self.store.lock(job_id):
             job = self.store.load(job_id)
             if job.revision != expected_revision: raise ValueError("JOB_REVISION_CONFLICT")
-            if job.state == "COMPLETED": return job.model_dump(mode="json")
             self.guard_job(job)
+            if job.state == "COMPLETED": return job.model_dump(mode="json")
             if job.current_action and job.current_action.action == "acceptance.promote":
                 result = self.services(job_id)[3].promote()
                 state = "PLANNED" if result.status == "PASS" else "WAITING_APPROVAL"
@@ -348,7 +377,7 @@ class JobController:
                 previous_state=job.state)
             # Terminal: FAILED releases the single mutable slot; no action, resume or report may revive it.
             job = self.store.save(job.model_copy(update={"state": "FAILED", "current_action": None,
-                "blockers": list(dict.fromkeys([*job.blockers, "JOB_ABANDONED_BY_OPERATOR"])), "abandonment": record}), "ABANDONED")
+                "blockers": ["JOB_ABANDONED_BY_OPERATOR"], "abandonment": record}), "ABANDONED")
             self.report(job)
             return job.model_dump(mode="json")
 

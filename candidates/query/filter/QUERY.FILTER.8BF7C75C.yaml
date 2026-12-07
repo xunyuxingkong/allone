@@ -1,0 +1,69 @@
+metadata:
+  id: QUERY.FILTER.8BF7C75C
+  title: Generated FILTER 72dae3cd
+  module: query
+  feature: query
+  subfeature: filter
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - filter
+  - generated
+coverage:
+- claim_id: filter_72dae3cd0743
+  model_id: query.filter
+  model_version: '1'
+  assignment:
+    datatype: varchar
+    interaction: none
+    null_handling: three_valued_unknown
+    operator: less_equal
+    predicate: between
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.filter
+  model_version: '1'
+  template_id: query.filter.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: e50ddeddc5369c38fcec43bde39079680521de98dc33b130501cfea044f32c95
+oracle:
+  kind: known_result
+  reference: filter-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT d.k AS k, d.label AS label FROM (SELECT 'a' AS k, 'r1' AS label UNION
+    ALL SELECT 'b' AS k, 'r2' AS label UNION ALL SELECT 'c' AS k, 'r3' AS label UNION
+    ALL SELECT 'd' AS k, 'x4' AS label UNION ALL SELECT NULL AS k, 'rn' AS label)
+    d WHERE d.k BETWEEN 'a' AND 'b'
+  expected:
+    rows:
+    - - a
+      - r1
+    - - b
+      - r2
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: 314a3e773d3e14b8fa6214f0c971d00d26ffb2944aaf9ad37b0acbb116b67c98
+  static_validation_hash: 9a40b1a4ffa8376ee65cef26edd0bad6fa9c75b7d68cf0843cd5dc5fc44ce48d
+  trial_run_hash: 534413e7fe0f0bbbf09c41ac485c0344b6c11f53981252ca10a5f3af173d0be3
+  trial_artifact_sha256: 2f16e973db4a56f17d1d8b702a67f3f42968d1a8d07d3cbf061b231e3ddc94f3
+  trial_run_ref: objects/2f/2f16e973db4a56f17d1d8b702a67f3f42968d1a8d07d3cbf061b231e3ddc94f3.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 314a3e773d3e14b8fa6214f0c971d00d26ffb2944aaf9ad37b0acbb116b67c98
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/24/24d448230f995d56c4889f67aab85be726c90b67db2b31be47d6a4f9fc7fca10.json
+  artifact_sha256: 24d448230f995d56c4889f67aab85be726c90b67db2b31be47d6a4f9fc7fca10
+  checks:
+  - mutation_id: replace_lt_with_le
+    status: NOT_APPLICABLE

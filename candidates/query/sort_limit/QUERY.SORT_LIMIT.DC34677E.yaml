@@ -1,0 +1,72 @@
+metadata:
+  id: QUERY.SORT_LIMIT.DC34677E
+  title: Generated SORT_LIMIT f015fa1c
+  module: query
+  feature: query
+  subfeature: sort_limit
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - sort_limit
+  - generated
+coverage:
+- claim_id: sort_limit_f015fa1cfee1
+  model_id: query.sort_limit
+  model_version: '1'
+  assignment:
+    composition: with_filter
+    limit_kind: limit_offset
+    null_ordering: nulls_last
+    order_direction: asc
+    sort_columns: single
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.sort_limit
+  model_version: '1'
+  template_id: query.sort_limit.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: c8d5f6f5c5c5a08743fcb5e0656d8559ec4b7ebaeda3ee2e00045508d153b0af
+oracle:
+  kind: known_result
+  reference: sort_limit-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT q.label AS label, q.k AS k FROM (SELECT 'r1' AS label, CAST(1 AS INTEGER)
+    AS k, CAST(4 AS INTEGER) AS t UNION ALL SELECT 'r2' AS label, CAST(2 AS INTEGER)
+    AS k, CAST(1 AS INTEGER) AS t UNION ALL SELECT 'rn' AS label, NULL AS k, CAST(0
+    AS INTEGER) AS t) q WHERE q.k IS NULL OR q.k < 3 ORDER BY q.k ASC NULLS LAST LIMIT
+    2 OFFSET 1
+  expected:
+    rows:
+    - - r2
+      - 2
+    - - rn
+      - null
+  comparison:
+    mode: exact
+validation_evidence:
+  semantic_hash: d159fe73a4a263f6cbdc9178496573c332bc8fd6df0760aac9b6c4a9db8c9b16
+  static_validation_hash: f1454d67e0100ba97c99e53aac274c6c095be33b81dfb0f6913d5dcf42345f30
+  trial_run_hash: 324576ee23306c762af866aa39f1b5d1e829f9746086f3eadebf5eba8c8d1dcf
+  trial_artifact_sha256: 0bb68d2e9bf181d31f17c4f3fe8d505f90b8d518490649545737943185f954f5
+  trial_run_ref: objects/0b/0bb68d2e9bf181d31f17c4f3fe8d505f90b8d518490649545737943185f954f5.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: d159fe73a4a263f6cbdc9178496573c332bc8fd6df0760aac9b6c4a9db8c9b16
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/17/1710fdd64a5595b2f6ed363c15df6de5886bb75f42525db8aad234d9353d9354.json
+  artifact_sha256: 1710fdd64a5595b2f6ed363c15df6de5886bb75f42525db8aad234d9353d9354
+  checks:
+  - mutation_id: reverse_asc_to_desc
+    status: KILLED
+    original_hash: 5d163595622db18ce2e15f62d2163ee0f8151ecf022fee793ce7b78c02f0a850
+    mutated_hash: 091c1cbfb54cda140d6d192f1b033d1e2e4969bca1059cab4a31e6117b5d2e74

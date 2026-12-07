@@ -122,7 +122,7 @@ class JoinPlugin:
 class FilterPlugin:
     model_id: str = "query.filter"
     template_id: str = "query.filter.default"
-    template_version: str = "1"
+    template_version: str = "2"
     id_prefix: str = "QUERY.FILTER"
     generator_id: str = "query_template_generator"
     generator_version: str = "1"
@@ -150,7 +150,7 @@ class FilterPlugin:
         )
 
     def mutation_specs(self) -> tuple[MutationSpec, ...]:
-        return (MutationSpec(self.mutation_id, "1", self.mutation_applies, self.mutated_sql),)
+        return (MutationSpec(self.mutation_id, "2", self.mutation_applies, self.mutated_sql),)
 
     def mutated_sql(self, sql: str) -> str:
         # Widen `<` to `<=`; the fixture always carries the boundary row, so this
@@ -212,7 +212,7 @@ class AggregatePlugin:
 class SubqueryPlugin:
     model_id: str = "query.subquery"
     template_id: str = "query.subquery.default"
-    template_version: str = "1"
+    template_version: str = "2"
     id_prefix: str = "QUERY.SUBQUERY"
     generator_id: str = "query_template_generator"
     generator_version: str = "1"
@@ -244,7 +244,7 @@ class SubqueryPlugin:
         )
 
     def mutation_specs(self) -> tuple[MutationSpec, ...]:
-        return (MutationSpec(self.mutation_id, "1", self.mutation_applies, self.mutated_sql),)
+        return (MutationSpec(self.mutation_id, "2", self.mutation_applies, self.mutated_sql),)
 
     def mutated_sql(self, sql: str) -> str:
         # Swap exactly one set-membership operator. Sequential string replacement
@@ -264,7 +264,7 @@ class SubqueryPlugin:
 class SortLimitPlugin:
     model_id: str = "query.sort_limit"
     template_id: str = "query.sort_limit.default"
-    template_version: str = "1"
+    template_version: str = "2"
     id_prefix: str = "QUERY.SORT_LIMIT"
     generator_id: str = "query_template_generator"
     generator_version: str = "1"

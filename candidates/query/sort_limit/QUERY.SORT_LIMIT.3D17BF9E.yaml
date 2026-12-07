@@ -1,0 +1,70 @@
+metadata:
+  id: QUERY.SORT_LIMIT.3D17BF9E
+  title: Generated SORT_LIMIT 71ccbc4c
+  module: query
+  feature: query
+  subfeature: sort_limit
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - sort_limit
+  - generated
+coverage:
+- claim_id: sort_limit_71ccbc4c4a20
+  model_id: query.sort_limit
+  model_version: '1'
+  assignment:
+    composition: none
+    limit_kind: limit_offset
+    null_ordering: none
+    order_direction: none
+    sort_columns: single
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.sort_limit
+  model_version: '1'
+  template_id: query.sort_limit.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 9843255b19d6a2f30d6d4dfb4546f42cf26b6401e8fe7cb3777caf8b929c4540
+oracle:
+  kind: known_result
+  reference: sort_limit-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT q.label AS label, q.k AS k FROM (SELECT 'r3' AS label, CAST(3 AS INTEGER)
+    AS k, CAST(2 AS INTEGER) AS t UNION ALL SELECT 'r1' AS label, CAST(1 AS INTEGER)
+    AS k, CAST(4 AS INTEGER) AS t UNION ALL SELECT 'r2' AS label, CAST(2 AS INTEGER)
+    AS k, CAST(1 AS INTEGER) AS t UNION ALL SELECT 'rn' AS label, NULL AS k, CAST(0
+    AS INTEGER) AS t) q LIMIT 2 OFFSET 1
+  expected:
+    rows:
+    - - r1
+      - 1
+    - - r2
+      - 2
+  comparison:
+    mode: exact
+validation_evidence:
+  semantic_hash: 0eb4a9a1a74b73f9f135e933690c84bab0f8cc1b9802201673345d897c595f10
+  static_validation_hash: b0c1b78338c9169a67f8d61063d19ffa431acb3c546550a108e4fa58dfd044fd
+  trial_run_hash: fd36635658820ae91ab1e4b37af6fb12399cb525576f664390efbf48464c5978
+  trial_artifact_sha256: 0e5e82c4f349a606f068d276f48d7e2bb6d4430d22c72f01e386895652f08d38
+  trial_run_ref: objects/0e/0e5e82c4f349a606f068d276f48d7e2bb6d4430d22c72f01e386895652f08d38.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 0eb4a9a1a74b73f9f135e933690c84bab0f8cc1b9802201673345d897c595f10
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/91/9107b6c505ee2c9b782a4af56d98d0a276dab6969d17afc909676f764d8bae37.json
+  artifact_sha256: 9107b6c505ee2c9b782a4af56d98d0a276dab6969d17afc909676f764d8bae37
+  checks:
+  - mutation_id: reverse_asc_to_desc
+    status: NOT_APPLICABLE

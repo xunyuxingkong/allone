@@ -1,0 +1,75 @@
+metadata:
+  id: QUERY.SORT_LIMIT.0622F7DE
+  title: Generated SORT_LIMIT b02e5ae8
+  module: query
+  feature: query
+  subfeature: sort_limit
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - sort_limit
+  - generated
+coverage:
+- claim_id: sort_limit_b02e5ae8aa1f
+  model_id: query.sort_limit
+  model_version: '1'
+  assignment:
+    composition: with_join
+    limit_kind: none
+    null_ordering: nulls_last
+    order_direction: desc
+    sort_columns: multi
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.sort_limit
+  model_version: '1'
+  template_id: query.sort_limit.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 741ea943768d5e2e22dc769a037f20ccc666b43e023f176135c60bbd937c092f
+oracle:
+  kind: known_result
+  reference: sort_limit-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT q.label AS label, q.k AS k FROM (SELECT 'r3' AS label, CAST(3 AS INTEGER)
+    AS k, CAST(2 AS INTEGER) AS t UNION ALL SELECT 'r1' AS label, CAST(1 AS INTEGER)
+    AS k, CAST(4 AS INTEGER) AS t UNION ALL SELECT 'r2' AS label, CAST(2 AS INTEGER)
+    AS k, CAST(1 AS INTEGER) AS t UNION ALL SELECT 'rn' AS label, NULL AS k, CAST(0
+    AS INTEGER) AS t) q JOIN (SELECT 1 AS probe) p ON (q.k IS NULL OR q.k >= 1) ORDER
+    BY q.k DESC NULLS LAST, q.t DESC
+  expected:
+    rows:
+    - - r3
+      - 3
+    - - r2
+      - 2
+    - - r1
+      - 1
+    - - rn
+      - null
+  comparison:
+    mode: exact
+validation_evidence:
+  semantic_hash: 7f6fcfd727a9b51cc636e7eb101a7dc979e70793f0602abaed97756e84b22805
+  static_validation_hash: 2c090f589a600d3e2ed4741b8d828d0643f0d20c3cd9672a06637ff82bc7f71e
+  trial_run_hash: ea6f7c10c12276fd135d4d504ba4f84e6b47f18e7d5a58da0eb4968489e7fea7
+  trial_artifact_sha256: 7ecbed33237a6113fd356ec0916658edaec289a43c02bd0a881e6eebf7ee0344
+  trial_run_ref: objects/7e/7ecbed33237a6113fd356ec0916658edaec289a43c02bd0a881e6eebf7ee0344.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 7f6fcfd727a9b51cc636e7eb101a7dc979e70793f0602abaed97756e84b22805
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/63/6399851ab9b770f8bcafa31912e97ac0c0caf57199fb509c965b152e1224a472.json
+  artifact_sha256: 6399851ab9b770f8bcafa31912e97ac0c0caf57199fb509c965b152e1224a472
+  checks:
+  - mutation_id: reverse_asc_to_desc
+    status: NOT_APPLICABLE

@@ -1,0 +1,69 @@
+metadata:
+  id: QUERY.AGGREGATE.DCF79813
+  title: Generated AGGREGATE a515733f
+  module: query
+  feature: query
+  subfeature: aggregate
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - aggregate
+  - generated
+coverage:
+- claim_id: aggregate_a515733fbf4e
+  model_id: query.aggregate
+  model_version: '1'
+  assignment:
+    cardinality: duplicates
+    datatype: date
+    function: count
+    grouping: group_by
+    null_handling: none
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.aggregate
+  model_version: '1'
+  template_id: query.aggregate.default
+  template_version: '1'
+  strategy: pairwise
+  seed: null
+  input_hash: 4df15d7126f9d320c90e4d3054b552e090b371bed327e3bf7931e3aed2f800d6
+oracle:
+  kind: known_result
+  reference: aggregate-template-v1
+steps:
+- id: q1
+  kind: query
+  sql: SELECT q.g AS g, COUNT(q.v) AS agg FROM (SELECT CAST(0 AS INTEGER) AS g, DATE
+    '2020-01-01' AS v UNION ALL SELECT CAST(0 AS INTEGER) AS g, DATE '2020-01-01'
+    AS v UNION ALL SELECT CAST(1 AS INTEGER) AS g, DATE '2020-01-02' AS v) q GROUP
+    BY q.g
+  expected:
+    rows:
+    - - 0
+      - 2
+    - - 1
+      - 1
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: 353993bb3a13e56925cd088782251a4958600f1cd50d0e4a3dd9d904fc707155
+  static_validation_hash: 8731c012ad34c93ea52b144191a15cc8fad23840a02441667b9eb628c5def643
+  trial_run_hash: 354d197edfd70bff064d5708f761aa85ea8e79e8c4f47ea4528dc2498796fb82
+  trial_artifact_sha256: 400c91aa83d307f84589fe4ad9251167346122c5be63b39b1d1ca94113d10cee
+  trial_run_ref: objects/40/400c91aa83d307f84589fe4ad9251167346122c5be63b39b1d1ca94113d10cee.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 353993bb3a13e56925cd088782251a4958600f1cd50d0e4a3dd9d904fc707155
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/18/185970976251bbe67a48e40b65176639001795d8b94471416f60d5d539bbf77a.json
+  artifact_sha256: 185970976251bbe67a48e40b65176639001795d8b94471416f60d5d539bbf77a
+  checks:
+  - mutation_id: count_ignores_null
+    status: NOT_APPLICABLE

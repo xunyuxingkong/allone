@@ -1,0 +1,66 @@
+metadata:
+  id: QUERY.SUBQUERY.A94D88C9
+  title: Generated SUBQUERY 94a778df
+  module: query
+  feature: query
+  subfeature: subquery
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - subquery
+  - generated
+coverage:
+- claim_id: subquery_94a778dfbc41
+  model_id: query.subquery
+  model_version: '1'
+  assignment:
+    correlation: uncorrelated
+    datatype: varchar
+    predicate: in
+    subquery_result: with_null
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.subquery
+  model_version: '1'
+  template_id: query.subquery.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: 9c3f911fcbda9bf78b4cf03a4ca2618f85f5f0ce593678e6d89a9cd1402245ec
+oracle:
+  kind: known_result
+  reference: subquery-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT o.label AS label FROM (SELECT 'o1' AS label, 'a' AS k UNION ALL SELECT
+    'o2' AS label, 'b' AS k UNION ALL SELECT 'o3' AS label, 'c' AS k) o WHERE o.k
+    IN (SELECT 'a' AS k UNION ALL SELECT NULL AS k)
+  expected:
+    rows:
+    - - o1
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: 4104e00097ccad158a0041509750fa5d4f177476681b2a8d06d968031583dd5e
+  static_validation_hash: 23a9201bb8edba372aecc5f9ed0aab9f96750bb19c612c76fd89b77f61989f36
+  trial_run_hash: 3b2a86457dbddbb8586b960e728e7b0b30bf65db03ba5cc49e5d30756b69a9d4
+  trial_artifact_sha256: 1753b5d9c7b49709342943dd47b62dbd84d6dffe06c1b15be668d85cb8592b9b
+  trial_run_ref: objects/17/1753b5d9c7b49709342943dd47b62dbd84d6dffe06c1b15be668d85cb8592b9b.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 4104e00097ccad158a0041509750fa5d4f177476681b2a8d06d968031583dd5e
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/35/350b9de14859581989205dfa759d99451f402a19343529ced92d8deba5073349.json
+  artifact_sha256: 350b9de14859581989205dfa759d99451f402a19343529ced92d8deba5073349
+  checks:
+  - mutation_id: flip_in_negation
+    status: KILLED
+    original_hash: 86bd103ac55b8d8bf9c06f827cb8c5c1ac68a4636dd6a337d2d3361489c224cc
+    mutated_hash: bf85188355325b909b0b8b9a37d25680def27560a35f4d510ab0fbe4c872a2c2

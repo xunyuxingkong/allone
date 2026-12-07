@@ -1,0 +1,63 @@
+metadata:
+  id: QUERY.SUBQUERY.27C7841E
+  title: Generated SUBQUERY d11c2e2e
+  module: query
+  feature: query
+  subfeature: subquery
+  level: P1
+  status: review
+  timeout: 30s
+  isolation: session
+  tags:
+  - subquery
+  - generated
+coverage:
+- claim_id: subquery_d11c2e2e6d23
+  model_id: query.subquery
+  model_version: '1'
+  assignment:
+    correlation: correlated
+    datatype: varchar
+    predicate: any
+    subquery_result: empty
+  assertion_refs:
+  - q1
+generation:
+  generator: query_template_generator
+  generator_version: '1'
+  model_id: query.subquery
+  model_version: '1'
+  template_id: query.subquery.default
+  template_version: '2'
+  strategy: pairwise
+  seed: null
+  input_hash: e2a796d16fefe9374321b5cf5e5718f78b0c668150a0169daf41429ee28eaaca
+oracle:
+  kind: known_result
+  reference: subquery-template-v2
+steps:
+- id: q1
+  kind: query
+  sql: SELECT o.label AS label FROM (SELECT 'o1' AS label, 'a' AS k UNION ALL SELECT
+    'o2' AS label, 'b' AS k UNION ALL SELECT 'o3' AS label, 'c' AS k) o WHERE o.k
+    = ANY (SELECT 'z' AS k WHERE o.k = 'z')
+  expected:
+    rows: []
+  comparison:
+    mode: rowsort
+validation_evidence:
+  semantic_hash: 159f596f277c230e2e553ed670c6cf64d07f5b603ad2eaa6f139b4cc25033d17
+  static_validation_hash: 6598c9c63dfc7e41a23bcafe05064254498f54ac9fe33ee363a16b3de11c7646
+  trial_run_hash: c9c2b850802eece206bfd400e6e0c8985d26465b1c9db3606ea263efae478ec8
+  trial_artifact_sha256: bbbf272f54262d08d90ab5d7acbe1859efd8f863fb4d471ce1de312416ab3b5a
+  trial_run_ref: objects/bb/bbbf272f54262d08d90ab5d7acbe1859efd8f863fb4d471ce1de312416ab3b5a.json
+mutation_evidence:
+  policy_version: '1'
+  semantic_hash: 159f596f277c230e2e553ed670c6cf64d07f5b603ad2eaa6f139b4cc25033d17
+  contract_set_id: 663374ea6b647f4f7f27a706bc8d1a3e2c6a0c725052e8cb3c7bb10ca6f7dba6
+  runtime_profile_id: 5375e2702883140e199195f52a1824ec9d9af43ae9fe65b1f189dac3afbba597
+  artifact_ref: objects/0f/0f1f249738667c1b9fc36de83cfc95d51c813baa2bec0d83c2011507703b47f4.json
+  artifact_sha256: 0f1f249738667c1b9fc36de83cfc95d51c813baa2bec0d83c2011507703b47f4
+  checks:
+  - mutation_id: flip_in_negation
+    status: NOT_APPLICABLE

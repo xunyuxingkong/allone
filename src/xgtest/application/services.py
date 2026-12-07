@@ -60,7 +60,13 @@ class ServiceContext:
         if not self.job_dir.is_relative_to((self.root / "artifacts/jobs").resolve()) or not self.profile_path.is_relative_to(self.root):
             raise ValueError("SERVICE_PATH_INVALID")
         self.scope = self._resolve_scope()
-        self.reader = QueryReadService(self.root / "artifacts/runs", self.scope.path(self.root, "active_suite_root"), project_root=self.root, profile_path=self.profile_path)
+        self.reader = QueryReadService(
+            self.root / "artifacts/runs",
+            self.scope.path(self.root, "active_suite_root"),
+            project_root=self.root,
+            profile_path=self.profile_path,
+            scope=self.scope,
+        )
 
     def _resolve_scope(self):
         if not self.features:
@@ -97,7 +103,12 @@ class DatabaseExecutor:
             return {"status": "BLOCKED", "error": "DATABASE_CONFIG_MISSING"}
         directory = ctx.job_dir / "executions" / uuid.uuid4().hex
         request = directory / "request.json"
-        write_json(request, {"operation": operation, "case_id": case_id, "profile": ctx.relative(ctx.profile_path), "directory": ctx.relative(directory)})
+        write_json(request, {
+            "operation": operation, "case_id": case_id,
+            "job_id": ctx.job_dir.name, "feature": ctx.scope.feature,
+            "model_id": ctx.scope.model_id, "scope_id": ctx.scope.scope_id,
+            "profile": ctx.relative(ctx.profile_path), "directory": ctx.relative(directory),
+        })
         backend = os.environ.get("XGTEST_DB_EXECUTOR", "native")
         try:
             command, environment = worker_launch(ctx.relative(request), backend, os.environ, os.name == "nt")
