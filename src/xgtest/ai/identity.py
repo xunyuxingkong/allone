@@ -8,7 +8,8 @@ from xgtest.core.contract_set import build_contract_descriptor
 def job_source_identity(root: Path) -> dict:
     descriptor = build_contract_descriptor(root)
     git_commit = git_output(root, ["rev-parse", "HEAD"]).decode("ascii", errors="ignore").strip() or None
-    return {"control_plane_layer_id": descriptor["layers"]["control_plane"]["id"], "git_commit": git_commit}
+    return {"control_plane_layer_id": descriptor["layers"]["control_plane"]["id"],
+            "mission_logic_layer_id": descriptor["layers"]["mission_logic"]["id"], "git_commit": git_commit}
 
 
 def git_output(root: Path, arguments: list[str]) -> bytes:

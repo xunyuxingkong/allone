@@ -62,6 +62,8 @@ export interface AiSummary {
   does_not_change_core?: boolean
 }
 
+export type ApprovalReview = { status: 'NOT_READY' | 'WAITING_APPROVAL' | 'APPROVED_CURRENT' | 'APPROVED_STALE' | 'INVALID'; reason?: string | null; readiness?: string; manifest_id?: string; plan_hash?: string; manifest_ref?: string; plan_ref?: string; candidate_count?: number; runtime_profile_id?: string; database_version?: string; database_build_time?: string; contract_bindings?: Record<string, string>; coverage?: { active_covered?: number; active_missing?: number; provisional_missing?: number }; ci_disposition?: string; technical_review_count?: number; technical_reviews?: { case_id: string | null; decision?: string; recommendation?: string; findings: string[] }[]; evidence?: { regression_status?: string; regression_failures?: number; trial_status?: string; trial_double_run_pass_count?: number; mutation_killed_count?: number; technical_review_decisions?: Record<string, number>; blockers?: string[] }; untested_scope?: string[] }
+
 export interface MissionView {
   mission: Mission
   state: MissionState
@@ -72,7 +74,7 @@ export interface MissionView {
   unmodelled_scope: string[]
   execution_policy: { strategy: MissionStrategy; coverage_strategy: 'pairwise' | 'all_values'; candidate_budget: number | null; data_scale: MissionDataScale; risk_focus: string[]; data_scale_applied: boolean; risk_focus_applied: boolean }
   generation_progress: { budget: number | null; generated_total: number; remaining_budget: number | null; stalled: boolean; coverage_target: string; pairwise_complete: boolean; smoke_complete: boolean; regression_pass: boolean; generated_cases_valid: boolean; no_blocking_failure: boolean; strategy_completion_frozen?: boolean }
-  approval_review: { status: 'NOT_READY' | 'WAITING_APPROVAL' | 'APPROVED_CURRENT' | 'APPROVED_STALE' | 'INVALID'; reason?: string | null; readiness?: string; manifest_id?: string; plan_hash?: string; manifest_ref?: string; plan_ref?: string; candidate_count?: number; runtime_profile_id?: string; database_version?: string; database_build_time?: string; contract_bindings?: Record<string, string>; coverage?: { active_covered?: number; active_missing?: number; provisional_missing?: number }; ci_disposition?: string; technical_review_count?: number; technical_reviews?: { case_id: string | null; decision?: string; recommendation?: string; findings: string[] }[]; evidence?: { regression_status?: string; regression_failures?: number; trial_status?: string; trial_double_run_pass_count?: number; mutation_killed_count?: number; technical_review_decisions?: Record<string, number>; blockers?: string[] }; untested_scope?: string[] }
+  approval_review: ApprovalReview & { approval_reviews_by_feature?: Record<string, ApprovalReview> }
   estimate: { strategy: MissionStrategy; case_min: number; case_max: number; sql_min: number; sql_max: number; unit: string }
   feature_jobs: MissionFeatureJob[]
   feature_summary: { requested_features: number; started_features: number; completed_features: number; blocked_features: number; case_count: number; sql_count: number; failure_count: number; candidate_count: number; ai_findings_count: number }

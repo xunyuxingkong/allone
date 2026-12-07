@@ -156,10 +156,14 @@ def test_password_not_in_worker_command():
 def test_driver_error_is_redacted_from_worker_and_job(controller, monkeypatch):
     from xgtest.application import db_worker
     job_id = create(controller)
-    directory = controller.store.directory(job_id) / "executions/test"
+    execution_id = "a" * 32
+    directory = controller.store.directory(job_id) / "executions" / execution_id
     directory.mkdir(parents=True)
     request = directory / "request.json"
-    request.write_text('{}')
+    request.write_text(json.dumps({"operation": "preflight", "case_id": None, "job_id": job_id,
+        "execution_id": execution_id, "feature": "join", "model_id": "query.join",
+        "scope_id": "query.join.review", "profile": "profile.json",
+        "directory": directory.relative_to(controller.root).as_posix()}))
     sensitive = "password=sensitive-value xugu://test-user:secret@192.0.2.1 SELECT private_column FROM private_table /private/path"
     class DriverError(Exception): pass
     def failed_execute(*args): raise DriverError(sensitive)
@@ -173,7 +177,7 @@ def test_driver_error_is_redacted_from_worker_and_job(controller, monkeypatch):
     from xgtest.ai.models import ActionResult
     project.preflight = lambda: ActionResult(action="project.preflight", status="BLOCKED", outputs=result, blockers=[result["error_code"]])
     act(controller, job_id, "project.preflight")
-    for name in ("executions/test/request.result.json", "events.jsonl", "state.json", "final-report.json"):
+    for name in (f"executions/{execution_id}/request.result.json", "events.jsonl", "state.json", "final-report.json"):
         content = (controller.store.directory(job_id) / name).read_text()
         for secret in ("sensitive-value", "private_column", "private_table", "/private/path", "test-user"):
             assert secret not in content

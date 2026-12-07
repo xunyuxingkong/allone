@@ -101,14 +101,16 @@ class DatabaseExecutor:
         keys = ("XGTEST_DB_HOST", "XGTEST_DB_PORT", "XGTEST_DB_NAME", "XGTEST_DB_USER", "XGTEST_DB_PASSWORD")
         if any(not os.environ.get(key) for key in keys):
             return {"status": "BLOCKED", "error": "DATABASE_CONFIG_MISSING"}
-        directory = ctx.job_dir / "executions" / uuid.uuid4().hex
+        execution_id = uuid.uuid4().hex
+        directory = ctx.job_dir / "executions" / execution_id
         request = directory / "request.json"
-        write_json(request, {
+        payload = {
             "operation": operation, "case_id": case_id,
-            "job_id": ctx.job_dir.name, "feature": ctx.scope.feature,
+            "job_id": ctx.job_dir.name, "execution_id": execution_id, "feature": ctx.scope.feature,
             "model_id": ctx.scope.model_id, "scope_id": ctx.scope.scope_id,
             "profile": ctx.relative(ctx.profile_path), "directory": ctx.relative(directory),
-        })
+        }
+        write_json(request, payload)
         backend = os.environ.get("XGTEST_DB_EXECUTOR", "native")
         try:
             command, environment = worker_launch(ctx.relative(request), backend, os.environ, os.name == "nt")
@@ -120,6 +122,9 @@ class DatabaseExecutor:
             if completed.returncode or not result_path.is_file():
                 return {"status": "BLOCKED", "error": "DATABASE_WORKER_FAILED"}
             result = read_json(result_path)
+            if (result.get("job_id") != ctx.job_dir.name or result.get("execution_id") != execution_id
+                    or result.get("request_hash") != xgmj1_sha256(payload)):
+                return {"status": "BLOCKED", "error": "DATABASE_WORKER_RESULT_MISMATCH"}
             result["directory"] = ctx.relative(directory)
             return result
         except (OSError, subprocess.TimeoutExpired):

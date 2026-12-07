@@ -35,7 +35,7 @@ class JobController:
             features=features, strategy=strategy, candidate_scope_ids=list(job.candidate_scope_ids))
         return ProjectService(ctx, self.db), ModuleService(ctx, self.db), CandidateService(ctx, self.db), AcceptanceService(ctx)
 
-    def create(self, goal, intent, *, mission_child=False):
+    def create(self, goal, intent, *, mission_child=False, job_id=None):
         intent = TestIntent.model_validate(intent)
         # Keep the one-feature-per-child invariant at the creation boundary while
         # allowing persisted legacy terminal Jobs to remain readable.
@@ -46,11 +46,21 @@ class JobController:
                 raise ValueError("MISSION_CHILD_INTENT_INVALID")
         elif intent.mission_id is not None:
             raise ValueError("MISSION_ID_RESERVED_FOR_PRODUCT_ORCHESTRATION")
+        if job_id is not None and not mission_child:
+            raise ValueError("JOB_ID_RESERVED_FOR_PRODUCT_ORCHESTRATION")
+        job_id = job_id or uuid.uuid4().hex
         with self.store.execution_lock():
-            if intent.intent != "query.status":
-                self.assert_mutable_slot(mission_id=intent.mission_id if mission_child else None)
-            job = TestJob(job_id=uuid.uuid4().hex, intent=intent, plan=TestPlan(goal=goal), **job_source_identity(self.root))
-            with self.store.lock(job.job_id):
+            with self.store.lock(job_id):
+                directory = self.store.directory(job_id)
+                events = directory / "events.jsonl"
+                if (directory / "state.json").exists() or (events.exists() and b"\n" in events.read_bytes()):
+                    existing = self.store.load(job_id)
+                    if existing.intent != intent or existing.plan.goal != goal:
+                        raise ValueError("MISSION_CHILD_IDENTITY_MISMATCH")
+                    return existing.model_dump(mode="json")
+                if intent.intent != "query.status":
+                    self.assert_mutable_slot(current_job_id=job_id, mission_id=intent.mission_id if mission_child else None)
+                job = TestJob(job_id=job_id, intent=intent, plan=TestPlan(goal=goal), **job_source_identity(self.root))
                 job = self.store.save(job, "CREATED")
         return job.model_dump(mode="json")
 
@@ -74,20 +84,25 @@ class JobController:
                 raise ValueError("MUTABLE_JOB_ALREADY_EXISTS")
 
     def identity_error(self, job):
+        if job.mission_logic_layer_id is not None:
+            if job.mission_logic_layer_id != job_source_identity(self.root)["mission_logic_layer_id"]:
+                return "JOB_MISSION_LOGIC_CHANGED"
+            return None
         if job.control_plane_layer_id is None: return "JOB_CONTROL_PLANE_IDENTITY_MISSING"
         if job.control_plane_layer_id != job_source_identity(self.root)["control_plane_layer_id"]:
             return "JOB_CONTROL_PLANE_CHANGED"
         return None
 
-    def guard_job(self, job):
-        if job.abandonment is not None: raise ValueError("JOB_ABANDONED")
+    def mission_child_error(self, job):
         if job.intent.mission_id is not None:
             from xgtest.product.store import MissionStore
             mission_store = MissionStore(self.root / "artifacts/missions")
             try:
                 mission = mission_store.load(job.intent.mission_id)
-            except (OSError, ValueError) as error:
-                raise ValueError("MISSION_CHILD_STATE_UNAVAILABLE") from error
+            except (OSError, ValueError):
+                return "MISSION_CHILD_STATE_UNAVAILABLE"
+            if mission.pending_child and job.intent.features == [mission.pending_child.feature]:
+                return "MISSION_CHILD_CREATION_PENDING"
             latest = {}
             refs = mission.child_jobs
             if not refs and mission.job_id:
@@ -97,7 +112,13 @@ class JobController:
                 if ref.feature not in latest or ref.attempt > latest[ref.feature].attempt:
                     latest[ref.feature] = ref
             if not any(ref.job_id == job.job_id for ref in latest.values()):
-                raise ValueError("MISSION_CHILD_ATTEMPT_SUPERSEDED")
+                return "MISSION_CHILD_ATTEMPT_SUPERSEDED"
+        return None
+
+    def guard_job(self, job):
+        if job.abandonment is not None: raise ValueError("JOB_ABANDONED")
+        mission_error = self.mission_child_error(job)
+        if mission_error: raise ValueError(mission_error)
         error = self.identity_error(job)
         if error:
             if job.state != "BLOCKED" or job.blockers != [error]:
@@ -131,7 +152,7 @@ class JobController:
         }
 
     def eligible(self, job):
-        if job.current_action is not None or job.abandonment is not None or self.identity_error(job):
+        if job.current_action is not None or job.abandonment is not None or self.identity_error(job) or self.mission_child_error(job):
             return []
         project, module, candidates, acceptance = self.services(job.job_id)
         def option(action, case_id=None):
@@ -202,13 +223,14 @@ class JobController:
         job = self.store.load(job_id)
         # An abandoned job is terminal: report its stored FAILED state, not the identity overlay.
         identity_error = None if job.abandonment is not None else self.identity_error(job)
+        mission_error = None if job.abandonment is not None else self.mission_child_error(job)
         try:
             eligible = self.eligible(job)
             policy_error = None
         except (OSError, ValueError, KeyError) as error:
             eligible, policy_error = [], type(error).__name__
-        return {**job.model_dump(mode="json"), "state": "BLOCKED" if identity_error and job.state != "COMPLETED" else job.state,
-                "blockers": list(dict.fromkeys([*job.blockers, *([identity_error] if identity_error else [])])),
+        return {**job.model_dump(mode="json"), "state": "BLOCKED" if (identity_error or mission_error) and job.state != "COMPLETED" else job.state,
+                "blockers": list(dict.fromkeys([*job.blockers, *([identity_error] if identity_error else []), *([mission_error] if mission_error else [])])),
                 "eligible_actions": eligible, "policy_error": policy_error,
                 "agent_mode": "external", "module_completion": "MODULE_FULL_INCOMPLETE"}
 
@@ -397,6 +419,7 @@ class JobController:
         write_json(self.store.directory(job.job_id) / "final-report.json", {
             "job_id": job.job_id, "state": job.state, "revision": job.revision,
             "control_plane_layer_id": job.control_plane_layer_id, "git_commit": job.git_commit,
+            "mission_logic_layer_id": job.mission_logic_layer_id,
             "results": [result.model_dump(mode="json") for result in job.action_results],
             "candidate_scope_ids": list(job.candidate_scope_ids),
             "strategy_completion": job.strategy_completion.model_dump(mode="json") if job.strategy_completion else None,

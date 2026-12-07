@@ -143,6 +143,7 @@ class TestJob(StrictModel):
     # Immutable snapshot attached to acceptance.inspect and retained after promotion.
     strategy_completion: StrategyCompletionEvidence | None = None
     control_plane_layer_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    mission_logic_layer_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     git_commit: str | None = Field(default=None, pattern=r"^[0-9a-f]{40,64}$")
     abandonment: JobAbandonment | None = None
 

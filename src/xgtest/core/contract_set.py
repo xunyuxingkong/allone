@@ -66,7 +66,7 @@ def build_contract_descriptor(root: Path) -> dict[str, object]:
         # Job logic identity: everything a durable job actually executes, but not display-only UI.
         # Deliberately narrower than control_plane (no webui/web/cli) so a CSS or page edit cannot
         # invalidate a running job; broader in governance so workflow code is covered.
-        "mission_logic": (("src/xgtest/ai", "src/xgtest/application", "src/xgtest/product", "src/xgtest/generator"), ()),
+        "mission_logic": (("src/xgtest/ai", "src/xgtest/application", "src/xgtest/product", "src/xgtest/generator"), ("src/xgtest/web/service.py",)),
         "suite": (("framework_tests",), ()),
     }
     layers = {}

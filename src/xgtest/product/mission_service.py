@@ -46,13 +46,30 @@ class MissionService:
                 latest[item.feature] = item
         return latest
 
-    def _create_feature_job(self, mission: TestMission, feature: str) -> dict:
+    def _create_feature_job(self, mission: TestMission, feature: str, job_id: str) -> dict:
         goal = f"{mission.name}｜{mission.purpose}｜{feature}"
         return self.controller.create(goal, {
             "intent": "query.full_test", "mission_id": mission.mission_id,
             "features": [feature], "strategy": mission.strategy,
             "data_scale": mission.data_scale, "risk_focus": mission.risk_focus,
-        }, mission_child=True)
+        }, mission_child=True, job_id=job_id)
+
+    def _finish_pending_child(self, mission: TestMission) -> TestMission:
+        pending = mission.pending_child
+        if pending is None:
+            return mission
+        job = self._create_feature_job(mission, pending.feature, pending.job_id)
+        mission = mission.model_copy(update={"job_id": mission.job_id or job["job_id"],
+            "child_jobs": [*self._job_refs(mission), pending], "pending_child": None, "state": "RUNNING"})
+        self.store.save(mission)
+        return mission
+
+    def _reserve_child(self, mission: TestMission, feature: str) -> TestMission:
+        attempt = 1 + sum(item.feature == feature for item in self._job_refs(mission))
+        pending = MissionChildJob(feature=feature, job_id=uuid.uuid4().hex, attempt=attempt)
+        mission = mission.model_copy(update={"pending_child": pending})
+        self.store.save(mission)
+        return self._finish_pending_child(mission)
 
     def create(self, definition: dict) -> dict:
         features = definition.get("features")
@@ -98,29 +115,28 @@ class MissionService:
     def start(self, mission_id: str) -> dict:
         with self.store.lock(mission_id):
             mission = self.store.load(mission_id)
+            recovered = mission.pending_child is not None
+            mission = self._finish_pending_child(mission)
             if mission.state not in {"READY", "RUNNING", "BLOCKED"}:
                 raise ValueError("MISSION_NOT_READY")
             created_features = {item.feature for item in self._job_refs(mission)}
-            if mission.state != "READY" and set(mission.features) <= created_features:
+            if not recovered and mission.state != "READY" and set(mission.features) <= created_features:
                 raise ValueError("MISSION_NOT_READY")
             for feature in mission.features:
                 if feature in created_features:
                     continue
-                job = self._create_feature_job(mission, feature)
-                refs = self._job_refs(mission)
-                attempt = 1 + sum(item.feature == feature for item in refs)
-                ref = MissionChildJob(feature=feature, job_id=job["job_id"], attempt=attempt)
-                mission = mission.model_copy(update={
-                    "job_id": mission.job_id or job["job_id"],
-                    "child_jobs": [*refs, ref], "state": "RUNNING",
-                })
-                self.store.save(mission)
+                mission = self._reserve_child(mission, feature)
                 created_features.add(feature)
         return self.view(mission_id)
 
     def retry_feature(self, mission_id: str, feature: str) -> dict:
         with self.store.lock(mission_id):
             mission = self.store.load(mission_id)
+            if mission.pending_child is not None:
+                if mission.pending_child.feature != feature:
+                    raise ValueError("MISSION_PENDING_OTHER_FEATURE")
+                self._finish_pending_child(mission)
+                return self.view(mission_id)
             if feature not in mission.features:
                 raise ValueError("MISSION_FEATURE_NOT_SELECTED")
             latest = self._latest_refs(mission).get(feature)
@@ -129,14 +145,7 @@ class MissionService:
             previous_state = self.controller.status(latest.job_id)["state"]
             if previous_state not in {"BLOCKED", "FAILED"}:
                 raise ValueError("MISSION_FEATURE_RETRY_REQUIRES_FAILED_JOB")
-            job = self._create_feature_job(mission, feature)
-            refs = self._job_refs(mission)
-            attempt = 1 + sum(item.feature == feature for item in refs)
-            self.store.save(mission.model_copy(update={
-                "job_id": mission.job_id or job["job_id"],
-                "child_jobs": [*refs, MissionChildJob(feature=feature, job_id=job["job_id"], attempt=attempt)],
-                "state": "RUNNING",
-            }))
+            self._reserve_child(mission, feature)
         return self.view(mission_id)
 
     def _job_state(self, mission: TestMission) -> str:
@@ -253,7 +262,8 @@ class MissionService:
             is_latest = latest.get(ref.feature) == ref
             try:
                 job = self.controller.store.load(ref.job_id)
-                state = self.controller.status(ref.job_id)["state"]
+                status = self.controller.status(ref.job_id)
+                state = status["state"]
             except (ValueError, OSError):
                 views.append({"feature": ref.feature, "attempt": ref.attempt, "job_id": ref.job_id,
                               "state": "BLOCKED", "mission_state": "BLOCKED", "is_latest": is_latest,
@@ -279,7 +289,7 @@ class MissionService:
                 "coverage": ({**coverage_result.outputs, "status": coverage_result.status} if coverage_result else None),
                 "approval_status": review.get("status", "NOT_READY"),
                 "approval_review": review,
-                "ai_findings_count": findings, "blockers": list(dict.fromkeys([*job.blockers, *(
+                "ai_findings_count": findings, "blockers": list(dict.fromkeys([*status["blockers"], *(
                     regression.blockers if regression else [])])),
             })
         return views
@@ -599,10 +609,10 @@ class MissionService:
             ],
             "evidence": {
                 "regression_status": regression.status if regression else "NOT_RUN",
-                "regression_failures": len(regression.outputs.get("failures", []) or []) if regression else 0,
+                "regression_failures": len(regression.outputs.get("failures", []) or []) if regression else None,
                 "trial_status": "PASS" if trial_items and all(item.get("status") == "PASS" for item in trial_items) else "INCOMPLETE",
-                "trial_double_run_pass_count": trial_index.get("double_run_pass_count", 0) if isinstance(trial_index, dict) else 0,
-                "mutation_killed_count": sum(1 for item in mutation_items if item.get("status") == "KILLED") if isinstance(mutation_items, list) else 0,
+                "trial_double_run_pass_count": trial_index.get("double_run_pass_count") if trial_index else None,
+                "mutation_killed_count": sum(1 for item in mutation_items if item.get("status") == "KILLED") if mutation_index and isinstance(mutation_items, list) else None,
                 "technical_review_decisions": {name: review_decisions.count(name) for name in ("PASS", "CONCERNS", "FAIL")},
                 "blockers": list(dict.fromkeys([*job.blockers, *(package_result.blockers if package_result else [])])),
             },

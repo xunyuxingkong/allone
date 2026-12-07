@@ -198,6 +198,25 @@ def test_db_worker_resolves_and_rejects_mismatched_feature_scope(service):
                                       "scope_id": "query.join.review"})
 
 
+def test_db_worker_request_binds_job_and_execution_directory(service):
+    from xgtest.application.db_worker import WorkerRequest, validate_request_path
+    job_id, execution_id = "a" * 32, "b" * 32
+    directory = service.root / "artifacts/jobs" / job_id / "executions" / execution_id
+    payload = {"operation": "preflight", "case_id": None, "job_id": job_id,
+               "execution_id": execution_id, "feature": "join", "model_id": "query.join",
+               "scope_id": "query.join.review", "profile": "profile.json",
+               "directory": directory.relative_to(service.root).as_posix()}
+    request = WorkerRequest.model_validate(payload)
+    assert validate_request_path(service.root, directory / "request.json", request) == directory
+    with pytest.raises(ValueError, match="DB_REQUEST_PATH_INVALID"):
+        validate_request_path(service.root, directory.parent / ("c" * 32) / "request.json", request)
+    with pytest.raises(ValueError, match="DB_REQUEST_PATH_INVALID"):
+        validate_request_path(service.root, directory / "request.json",
+                              request.model_copy(update={"job_id": "c" * 32}))
+    with pytest.raises(ValueError, match="DB_REQUEST_CASE_INVALID"):
+        WorkerRequest.model_validate({**payload, "operation": "trial"})
+
+
 def test_aggregate_mission_starts_a_job_scoped_to_aggregate(service):
     created = service.create({**DEFINITION, "features": ["aggregate"]})
     mission_id = created["mission"]["mission_id"]
@@ -254,6 +273,9 @@ def test_retry_supersedes_old_attempt_for_resume_and_execute(service):
     retried = service.retry_feature(mission_id, "join")
     latest = next(item for item in retried["feature_jobs"] if item["is_latest"])
     assert latest["attempt"] == 2 and latest["job_id"] != old.job_id
+    old_status = service.controller.status(old.job_id)
+    assert "MISSION_CHILD_ATTEMPT_SUPERSEDED" in old_status["blockers"]
+    assert old_status["eligible_actions"] == []
     with pytest.raises(ValueError, match="MISSION_CHILD_ATTEMPT_SUPERSEDED"):
         service.controller.resume(old.job_id, old.revision)
     with pytest.raises(ValueError, match="MISSION_CHILD_ATTEMPT_SUPERSEDED"):
@@ -315,9 +337,49 @@ def test_exploration_before_a_job_is_empty_but_honest(service):
     mission_id = service.create(DEFINITION)["mission"]["mission_id"]
     # No job yet: there is no Core coverage to read, so the briefing is empty and says so.
     empty = service.exploration(mission_id)
-    assert empty["required"] == 0 and empty["missing"] == 0 and empty["exploration_rounds"] == 0
+    assert empty["required"] == 0 and empty["missing"] is None and empty["exploration_rounds"] == 0
     assert empty["advisory_only"] is True
-    assert empty["suggestions"][0]["kind"] == "complete"
+    assert empty["suggestions"][0]["kind"] == "unavailable"
+
+
+@pytest.mark.parametrize("failure_point", ["before_create", "after_create"])
+def test_start_recovers_pending_child_without_duplicate(service, monkeypatch, failure_point):
+    mission_id = service.create(DEFINITION)["mission"]["mission_id"]
+    original = service._create_feature_job
+    def interrupted(mission, feature, job_id):
+        if failure_point == "after_create":
+            original(mission, feature, job_id)
+        raise RuntimeError("simulated interruption")
+    monkeypatch.setattr(service, "_create_feature_job", interrupted)
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        service.start(mission_id)
+    pending = service.store.load(mission_id).pending_child
+    assert pending is not None
+    monkeypatch.setattr(service, "_create_feature_job", original)
+    view = service.start(mission_id)
+    assert [item["job_id"] for item in view["feature_jobs"]] == [pending.job_id]
+    assert service.store.load(mission_id).pending_child is None
+
+
+def test_retry_recovers_pending_child(service, monkeypatch):
+    mission_id = service.create(DEFINITION)["mission"]["mission_id"]
+    old_id = service.start(mission_id)["feature_jobs"][0]["job_id"]
+    job = service.controller.store.load(old_id)
+    with service.controller.store.lock(old_id):
+        service.controller.store.save(job.model_copy(update={"state": "BLOCKED"}), "PAUSED")
+    original = service._create_feature_job
+    def interrupted(mission, feature, job_id):
+        original(mission, feature, job_id)
+        raise RuntimeError("simulated interruption")
+    monkeypatch.setattr(service, "_create_feature_job", interrupted)
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        service.retry_feature(mission_id, "join")
+    pending = service.store.load(mission_id).pending_child
+    assert "MISSION_CHILD_CREATION_PENDING" in service.controller.status(old_id)["blockers"]
+    monkeypatch.setattr(service, "_create_feature_job", original)
+    view = service.retry_feature(mission_id, "join")
+    assert [item["job_id"] for item in view["feature_jobs"]] == [old_id, pending.job_id]
+    assert service.store.load(mission_id).pending_child is None
 
 
 def test_mission_start_requires_ready(service):
@@ -434,3 +496,23 @@ def test_job_logic_identity_is_narrower_than_ui_and_covers_workflow():
         after_logic = build_contract_descriptor(root)
         # Workflow changes (product layer and governance) must move job logic.
         assert after_logic["layers"]["mission_logic"]["id"] != baseline["layers"]["mission_logic"]["id"]
+
+
+def test_job_identity_tracks_workflow_but_preserves_legacy(service):
+    root = service.root
+    ui = root / "webui/src/view.vue"
+    workflow = root / "src/xgtest/product/workflow.py"
+    ui.parent.mkdir(parents=True)
+    workflow.parent.mkdir(parents=True)
+    ui.write_text("one", encoding="utf-8")
+    workflow.write_text("one", encoding="utf-8")
+    job_id = service.controller.create("status", {"intent": "query.status"})["job_id"]
+    job = service.controller.store.load(job_id)
+    legacy = job.model_copy(update={"mission_logic_layer_id": None})
+    ui.write_text("two", encoding="utf-8")
+    assert service.controller.identity_error(job) is None
+    assert service.controller.identity_error(legacy) == "JOB_CONTROL_PLANE_CHANGED"
+    workflow.write_text("two", encoding="utf-8")
+    assert service.controller.status(job_id)["state"] == "BLOCKED"
+    with pytest.raises(ValueError, match="JOB_MISSION_LOGIC_CHANGED"):
+        service.controller.resume(job_id, job.revision)

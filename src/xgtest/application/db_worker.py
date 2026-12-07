@@ -3,6 +3,10 @@ import json
 import sys
 import socket
 from pathlib import Path
+from typing import Literal
+from pydantic import Field, model_validator
+from xgtest.core.model_base import StrictModel
+from xgtest.core.canonical import xgmj1_sha256
 from xgtest.adapter.xugu import XuguConnectionConfig
 from xgtest.core.contract_set import build_contract_descriptor
 from xgtest.generator.lifecycle import validate_candidate_mutations, record_candidate_mutation_evidence, trial_candidate
@@ -10,6 +14,34 @@ from xgtest.generator.scope import resolve_scope
 from xgtest.query.runner import run_query_cases
 from xgtest.runtime.profile import load_profile, validate_profile, observe_database_build
 from xgtest.application.worker_results import safe_worker_error, failure_projection
+
+
+class WorkerRequest(StrictModel):
+    operation: Literal["preflight", "regression", "mutation", "trial"]
+    case_id: str | None = None
+    job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    execution_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    feature: str = Field(min_length=1)
+    model_id: str = Field(min_length=1)
+    scope_id: str = Field(min_length=1)
+    profile: str = Field(min_length=1)
+    directory: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_operation_case(self):
+        if (self.operation in {"mutation", "trial"}) != (self.case_id is not None):
+            raise ValueError("DB_REQUEST_CASE_INVALID")
+        return self
+
+
+def validate_request_path(root: Path, path: Path, request: WorkerRequest) -> Path:
+    root = root.resolve()
+    expected = (root / "artifacts" / "jobs" / request.job_id / "executions" / request.execution_id).resolve()
+    jobs_root = (root / "artifacts" / "jobs").resolve()
+    if (not expected.is_relative_to(jobs_root) or path.resolve() != expected / "request.json"
+            or (root / request.directory).resolve() != expected):
+        raise ValueError("DB_REQUEST_PATH_INVALID")
+    return expected
 
 
 def _request_scope(root: Path, request: dict):
@@ -113,12 +145,18 @@ def main():
     if not path.is_relative_to((root / "artifacts/jobs").resolve()):
         raise ValueError("DB_REQUEST_PATH_INVALID")
     try:
-        result = execute(root, json.loads(path.read_text(encoding="utf-8")))
+        request = WorkerRequest.model_validate_json(path.read_bytes())
+        validate_request_path(root, path, request)
+        payload = request.model_dump(mode="json")
+        result = execute(root, payload)
     except (ValueError, RuntimeError, ImportError, OSError) as error:
         result = safe_worker_error(error)
     except Exception as error:
         # DB-API driver exceptions need not inherit the standard runtime exceptions.
         result = safe_worker_error(error)
+    if "request" in locals():
+        result.update({"job_id": request.job_id, "execution_id": request.execution_id,
+                       "request_hash": xgmj1_sha256(request.model_dump(mode="json"))})
     path.with_suffix(".result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
 

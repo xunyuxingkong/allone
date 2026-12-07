@@ -265,15 +265,15 @@ def test_abandon_requires_operator_reason_and_current_revision(controller):
     assert controller.store.load(job_id).abandonment is None
 
 
-def test_legacy_identity_missing_job_can_be_abandoned_after_blocking_new_runs(controller):
+def test_legacy_identity_missing_job_can_be_abandoned_without_blocking_new_runs(controller):
     legacy = create(controller)
     job = controller.store.load(legacy)
     with controller.store.lock(legacy):
-        controller.store.save(job.model_copy(update={"control_plane_layer_id": None}), "PAUSED")
-    # The blocked legacy job monopolises the mutable slot, exactly like the real pre-identity job.
+        controller.store.save(job.model_copy(update={"control_plane_layer_id": None, "mission_logic_layer_id": None}), "PAUSED")
+    # A job without an identity cannot execute and does not reserve the mutable slot.
     assert controller.status(legacy)["state"] == "BLOCKED"
-    with pytest.raises(ValueError, match="MUTABLE_JOB_ALREADY_EXISTS"): create(controller)
+    current = create(controller)
     # Abandon does not require a valid identity, so the operator can retire it and reopen the slot.
     result = controller.abandon(legacy, controller.store.load(legacy).revision, "legacy job before control-plane identity")
     assert result["state"] == "FAILED" and result["abandonment"]["previous_state"] == "PLANNED"
-    assert create(controller) != legacy
+    assert current != legacy

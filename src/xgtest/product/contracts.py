@@ -58,6 +58,7 @@ class TestMission(StrictModel):
     state: MissionState = "DRAFT"
     job_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     child_jobs: list[MissionChildJob] = Field(default_factory=list)
+    pending_child: MissionChildJob | None = None
 
     @field_validator("features")
     @classmethod
@@ -80,6 +81,12 @@ class TestMission(StrictModel):
 
     @model_validator(mode="after")
     def child_jobs_match_features(self):
+        if self.pending_child is not None:
+            pending = self.pending_child
+            if pending.feature not in self.features or any(item.job_id == pending.job_id for item in self.child_jobs):
+                raise ValueError("MISSION_PENDING_CHILD_INVALID")
+            if pending.attempt != 1 + sum(item.feature == pending.feature for item in self.child_jobs):
+                raise ValueError("MISSION_PENDING_ATTEMPT_INVALID")
         if any(item.feature not in self.features for item in self.child_jobs):
             raise ValueError("MISSION_CHILD_JOB_FEATURE_UNDECLARED")
         if len({item.job_id for item in self.child_jobs}) != len(self.child_jobs):

@@ -12,6 +12,11 @@ const loading = ref(false)
 const error = ref('')
 const retryingFeature = ref('')
 const startingMission = ref(false)
+const selectedFeature = ref('')
+const approvalFeature = computed(() => detail.value?.mission.features.includes(selectedFeature.value) ? selectedFeature.value : detail.value?.mission.features[0] ?? '')
+const selectedApproval = computed(() => detail.value?.approval_review.approval_reviews_by_feature?.[approvalFeature.value] ?? (detail.value?.mission.features.length === 1 ? detail.value.approval_review : undefined))
+const approvalJob = computed(() => detail.value?.feature_jobs.find(item => item.feature === approvalFeature.value && item.is_latest))
+watch(detail, value => { selectedFeature.value = value?.mission.features[0] ?? '' })
 
 const BLOCKER_HELP: Record<string, { title: string; reason: string; nextStep: string }> = {
   DATABASE_CONFIG_MISSING: {
@@ -213,47 +218,49 @@ onMounted(refresh)
       </div>
     </section>
 
-    <section v-if="detail.approval_review.status !== 'NOT_READY'" class="surface mission-block approval-block">
+    <section v-if="selectedApproval" class="surface mission-block approval-block">
       <h2 class="surface-title">人工审批与签名</h2>
       <div class="mission-body">
-        <p class="approval-status">{{ detail.approval_review.status === 'APPROVED_CURRENT' ? '当前签名与审批输入已通过 Core 只读复核。' : detail.approval_review.status === 'APPROVED_STALE' ? '历史签名曾通过，但当前审批输入已变化或无法验证，请重新核验。' : detail.approval_review.status === 'INVALID' ? '审批证据无法读取，请检查冻结审批包。' : '测试证据已进入人工审批门禁。AI 不会代替负责人签名。' }}</p>
-        <p v-if="detail.approval_review.reason" class="muted">{{ detail.approval_review.reason }}</p>
-        <p v-if="detail.mission.features.length > 1" class="hint">父 Mission 汇总各 Feature 的审批状态；每个子任务拥有独立 Manifest 与 Promotion Plan。请打开对应的 Feature 子任务分别核对其审批材料。</p>
-        <template v-if="detail.mission.features.length === 1">
+        <label>选择功能 <select v-model="selectedFeature"><option value="" disabled>请选择</option><option v-for="feature in detail.mission.features" :key="feature" :value="feature">{{ featureLabel(feature) }}</option></select></label>
+        <p v-if="approvalJob" class="muted">{{ featureLabel(approvalFeature) }} · 第 {{ approvalJob.attempt }} 次执行 · 当前子任务 <RouterLink class="link" :to="`/jobs/${approvalJob.job_id}`">{{ shortId(approvalJob.job_id) }}</RouterLink></p>
+        <p class="approval-status">{{ selectedApproval.status === 'APPROVED_CURRENT' ? '当前签名与审批输入已通过 Core 只读复核。' : selectedApproval.status === 'APPROVED_STALE' ? '历史签名曾通过，但当前审批输入已变化或无法验证，请重新核验。' : selectedApproval.status === 'INVALID' ? '审批证据无法读取，请检查冻结审批包。' : selectedApproval.status === 'NOT_READY' ? '该功能的审批材料尚未准备完成。' : '测试证据已进入人工审批门禁。AI 不会代替负责人签名。' }}</p>
+        <p v-if="selectedApproval.reason" class="muted">{{ selectedApproval.reason }}</p>
+
+        <template>
         <div class="approval-grid">
-          <div><span>审批包</span><b class="mono">{{ detail.approval_review.manifest_id || '尚未冻结' }}</b></div>
-          <div><span>Promotion Plan</span><b class="mono">{{ detail.approval_review.plan_hash || '尚未冻结' }}</b></div>
-          <div><span>候选数</span><b>{{ detail.approval_review.candidate_count ?? '—' }}</b></div>
-          <div><span>Runtime Profile</span><b class="mono">{{ detail.approval_review.runtime_profile_id || '—' }}</b></div>
-          <div><span>数据库版本 / Build</span><b>{{ detail.approval_review.database_version || '—' }} / {{ detail.approval_review.database_build_time || '—' }}</b></div>
-          <div><span>执行合同</span><b class="mono">{{ detail.approval_review.contract_bindings?.execution || '—' }}</b></div>
-          <div><span>技术评审记录</span><b>{{ detail.approval_review.technical_review_count ?? 0 }}</b></div>
-          <div><span>验收就绪状态</span><b>{{ detail.approval_review.readiness || '等待审批材料' }}</b></div>
-          <div><span>Regression</span><b>{{ detail.approval_review.evidence?.regression_status || 'NOT_RUN' }} · 失败 {{ detail.approval_review.evidence?.regression_failures ?? 0 }}</b></div>
-          <div><span>Trial 双跑</span><b>{{ detail.approval_review.evidence?.trial_status || 'INCOMPLETE' }} · {{ detail.approval_review.evidence?.trial_double_run_pass_count ?? 0 }}</b></div>
-          <div><span>Mutation</span><b>已杀死 {{ detail.approval_review.evidence?.mutation_killed_count ?? 0 }}</b></div>
-          <div><span>覆盖</span><b>正式 {{ detail.approval_review.coverage?.active_covered ?? '—' }} / 缺口 {{ detail.approval_review.coverage?.active_missing ?? '—' }} · 晋升后缺口 {{ detail.approval_review.coverage?.provisional_missing ?? '—' }}</b></div>
+          <div><span>审批包</span><b class="mono">{{ selectedApproval.manifest_id || '尚未冻结' }}</b></div>
+          <div><span>Promotion Plan</span><b class="mono">{{ selectedApproval.plan_hash || '尚未冻结' }}</b></div>
+          <div><span>候选数</span><b>{{ selectedApproval.candidate_count ?? '—' }}</b></div>
+          <div><span>Runtime Profile</span><b class="mono">{{ selectedApproval.runtime_profile_id || '—' }}</b></div>
+          <div><span>数据库版本 / Build</span><b>{{ selectedApproval.database_version || '—' }} / {{ selectedApproval.database_build_time || '—' }}</b></div>
+          <div><span>执行合同</span><b class="mono">{{ selectedApproval.contract_bindings?.execution || '—' }}</b></div>
+          <div><span>技术评审记录</span><b>{{ selectedApproval.technical_review_count ?? '未采集' }}</b></div>
+          <div><span>验收就绪状态</span><b>{{ selectedApproval.readiness || '等待审批材料' }}</b></div>
+          <div><span>Regression</span><b>{{ selectedApproval.evidence?.regression_status || 'NOT_RUN' }} · 失败 {{ selectedApproval.evidence?.regression_failures ?? '未采集' }}</b></div>
+          <div><span>Trial 双跑</span><b>{{ selectedApproval.evidence?.trial_status || 'INCOMPLETE' }} · {{ selectedApproval.evidence?.trial_double_run_pass_count ?? '未采集' }}</b></div>
+          <div><span>Mutation</span><b>已杀死 {{ selectedApproval.evidence?.mutation_killed_count ?? '未采集' }}</b></div>
+          <div><span>覆盖</span><b>正式 {{ selectedApproval.coverage?.active_covered ?? '—' }} / 缺口 {{ selectedApproval.coverage?.active_missing ?? '—' }} · 晋升后缺口 {{ selectedApproval.coverage?.provisional_missing ?? '—' }}</b></div>
         </div>
-        <div v-if="detail.approval_review.manifest_ref && detail.approval_review.plan_ref" class="approval-artifacts">
-          <div><span>冻结 Manifest</span><code>{{ detail.approval_review.manifest_ref }}</code></div>
-          <div><span>Promotion Plan</span><code>{{ detail.approval_review.plan_ref }}</code></div>
+        <div v-if="selectedApproval.manifest_ref && selectedApproval.plan_ref" class="approval-artifacts">
+          <div><span>冻结 Manifest</span><code>{{ selectedApproval.manifest_ref }}</code></div>
+          <div><span>Promotion Plan</span><code>{{ selectedApproval.plan_ref }}</code></div>
         </div>
         <p class="hint inline-hint">负责人应先核对 Mission、候选、覆盖缺口、运行环境、合同版本和技术评审，再使用本地 Operator CLI 签署绑定当前 Manifest 与 Plan 的审批文件。私钥只在本地签名命令中使用，不上传到网页或发送给 AI。</p>
-        <ol class="approval-steps">
+        <ol v-if="selectedApproval.manifest_ref && selectedApproval.plan_ref" class="approval-steps">
           <li>如未配置签名人，在项目外安全位置初始化本地密钥并登记公钥：<code>xgtest approval signer-init --principal "负责人标识" --private-key "项目外私钥路径" --allowed-signers "Allowed Signers 路径"</code>（会由 ssh-keygen 交互式提示设置私钥口令）。</li>
-          <li>准备签名载荷：<code>xgtest approval prepare --manifest "{{ detail.approval_review.manifest_ref }}" --plan "{{ detail.approval_review.plan_ref }}" --principal "负责人标识" --output "审批目录/payload.json"</code></li>
-          <li>负责人核对载荷后本地签名：<code>xgtest approval sign --payload "审批目录/payload.json" --manifest "{{ detail.approval_review.manifest_ref }}" --plan "{{ detail.approval_review.plan_ref }}" --private-key "项目外私钥路径" --output "审批目录/approval.json"</code></li>
-          <li>先用 Core 验签，再配置审批文件和 Allowed Signers 并恢复任务：<code>xgtest approval verify --approval "审批目录/approval.json" --allowed-signers "Allowed Signers 路径" --manifest "{{ detail.approval_review.manifest_ref }}" --plan "{{ detail.approval_review.plan_ref }}"</code>。随后设置 XGTEST_APPROVAL / XGTEST_ALLOWED_SIGNERS，resume 后由 Core 执行 preflight；签名无效、过期或输入变化都会拒绝。</li>
+          <li>准备签名载荷：<code>xgtest approval prepare --manifest "{{ selectedApproval.manifest_ref }}" --plan "{{ selectedApproval.plan_ref }}" --principal "负责人标识" --output "审批目录/payload.json"</code></li>
+          <li>负责人核对载荷后本地签名：<code>xgtest approval sign --payload "审批目录/payload.json" --manifest "{{ selectedApproval.manifest_ref }}" --plan "{{ selectedApproval.plan_ref }}" --private-key "项目外私钥路径" --output "审批目录/approval.json"</code></li>
+          <li>先用 Core 验签，再配置审批文件和 Allowed Signers 并恢复任务：<code>xgtest approval verify --approval "审批目录/approval.json" --allowed-signers "Allowed Signers 路径" --manifest "{{ selectedApproval.manifest_ref }}" --plan "{{ selectedApproval.plan_ref }}"</code>。随后设置 XGTEST_APPROVAL / XGTEST_ALLOWED_SIGNERS，resume 后由 Core 执行 preflight；签名无效、过期或输入变化都会拒绝。</li>
         </ol>
         </template>
-        <details v-if="detail.mission.features.length === 1 && detail.approval_review.technical_reviews?.length" class="approval-review-list">
+        <details v-if="selectedApproval.technical_reviews?.length" class="approval-review-list">
           <summary>查看 AI 技术评审内容（仅供负责人参考）</summary>
-          <article v-for="(review, index) in detail.approval_review.technical_reviews" :key="`${review.case_id}-${index}`">
+          <article v-for="(review, index) in selectedApproval.technical_reviews" :key="`${review.case_id}-${index}`">
             <b>{{ review.case_id }} · {{ review.decision }} · {{ review.recommendation }}</b>
             <ul><li v-for="finding in review.findings" :key="finding">{{ finding }}</li></ul>
           </article>
         </details>
-        <p v-if="detail.approval_review.untested_scope?.length" class="muted">当前仍有未完整覆盖范围：{{ detail.approval_review.untested_scope.join(' / ') }}</p>
+        <p v-if="selectedApproval.untested_scope?.length" class="muted">当前仍有未完整覆盖范围：{{ selectedApproval.untested_scope.join(' / ') }}</p>
       </div>
     </section>
 

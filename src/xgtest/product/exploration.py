@@ -69,13 +69,16 @@ def brief(coverage: dict[str, Any], failures: list[dict], generated_rounds: int)
         blocks.append({"kind": "failure", "risk": "failure",
                        "detail": f"{failure.get('case_id')} {failure.get('failure_type') or failure.get('status')}",
                        "examples": []})
-    if not blocks:
+    if not blocks and total > 0 and coverage.get("active_missing") == 0 and covered == total:
         blocks.append({"kind": "complete", "risk": "none",
                        "detail": "当前定义范围已无缺口，可进入验收或扩展新的测试范围", "examples": []})
+    elif not blocks:
+        blocks.append({"kind": "unavailable", "risk": "none",
+                       "detail": "尚无有效覆盖结果，请先计算覆盖情况", "examples": []})
     return {
         "required": total,
         "covered": covered,
-        "missing": coverage.get("active_missing", 0),
+        "missing": coverage.get("active_missing"),
         "coverage_ratio": round(covered / total, 4) if total else None,
         "risk_areas": risks,
         "failures": failures,
