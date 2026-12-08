@@ -4,6 +4,7 @@ from pathlib import Path
 
 from xgtest.ai.controller import JobController
 from xgtest.product.mission_service import MissionService
+from xgtest.product.capabilities import load_module_capabilities, scope_summary, verify
 
 
 def register(commands, root):
@@ -36,3 +37,26 @@ def register(commands, root):
             print(json.dumps({"error": str(error)}, ensure_ascii=False))
             return 2
     parser.set_defaults(handler=handle)
+
+    capability = commands.add_parser("capability", help="Show and verify the module capability manifest")
+    capability_sub = capability.add_subparsers(dest="capability_command", required=True)
+    for name in ("show", "verify"):
+        sub_parser = capability_sub.add_parser(name)
+        sub_parser.add_argument("--module", default="query")
+
+    def handle_capability(args):
+        try:
+            if args.capability_command == "verify":
+                errors = verify(root, args.module)
+                print(json.dumps({"status": "PASS" if not errors else "FAIL", "errors": errors}, ensure_ascii=False))
+                return 0 if not errors else 1
+            capabilities = load_module_capabilities(root, args.module)
+            value = scope_summary(capabilities, [item.id for item in capabilities.required],
+                                  excluded=[])
+            value["items"] = [item.model_dump(mode="json") for item in capabilities.items]
+            print(json.dumps(value, ensure_ascii=False, indent=2))
+            return 0
+        except (OSError, ValueError) as error:
+            print(json.dumps({"error": str(error)}, ensure_ascii=False))
+            return 2
+    capability.set_defaults(handler=handle_capability)

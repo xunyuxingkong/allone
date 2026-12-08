@@ -170,7 +170,12 @@ onMounted(refresh)
         <span v-if="detail.mission.job_id">首个子任务</span>
         <b v-if="detail.mission.job_id"><RouterLink class="link" :to="`/jobs/${detail.mission.job_id}`">查看任务 {{ shortId(detail.mission.job_id) }}</RouterLink></b>
       </div>
-      <p class="hint">Query / 当前定义范围 与 Query 全模块验收分开；模块层面仍为 {{ detail.completeness_note }}。</p>
+      <p class="hint">
+        Query 全模块（必测 {{ detail.module_scope?.required?.length ?? 0 }} 项）：{{ detail.module_scope?.coverage?.status ?? 'NOT_COMPUTED' }}
+        <template v-if="detail.module_scope?.coverage?.missing?.length">，缺少 {{ detail.module_scope.coverage.missing.join('、') }}</template>
+        · 当前定义范围：{{ detail.coverage_by_strategy?.[detail.execution_policy.coverage_strategy]?.status ?? 'NOT_COMPUTED' }}
+      </p>
+      <p v-if="detail.tracked_unmodelled_scope?.length" class="hint">未建模但不必测：{{ detail.tracked_unmodelled_scope.join('、') }}（不计入模块必测分母）</p>
       <p v-if="!detail.execution_policy.data_scale_applied || !detail.execution_policy.risk_focus_applied" class="hint">数据规模和风险重点已记录，但当前生成器尚未据此调整数据集或候选选择。</p>
     </section>
 

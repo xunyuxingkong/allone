@@ -50,18 +50,25 @@ class JobController:
             raise ValueError("JOB_ID_RESERVED_FOR_PRODUCT_ORCHESTRATION")
         job_id = job_id or uuid.uuid4().hex
         with self.store.execution_lock():
-            with self.store.lock(job_id):
-                directory = self.store.directory(job_id)
-                events = directory / "events.jsonl"
-                if (directory / "state.json").exists() or (events.exists() and b"\n" in events.read_bytes()):
-                    existing = self.store.load(job_id)
-                    if existing.intent != intent or existing.plan.goal != goal:
-                        raise ValueError("MISSION_CHILD_IDENTITY_MISMATCH")
-                    return existing.model_dump(mode="json")
-                if intent.intent != "query.status":
-                    self.assert_mutable_slot(current_job_id=job_id, mission_id=intent.mission_id if mission_child else None)
-                job = TestJob(job_id=job_id, intent=intent, plan=TestPlan(goal=goal), **job_source_identity(self.root))
-                job = self.store.save(job, "CREATED")
+            directory = self.store.directory(job_id)
+            events = directory / "events.jsonl"
+            if (directory / "state.json").exists() or (events.exists() and b"\n" in events.read_bytes()):
+                existing = self.store.load(job_id)
+                if existing.intent != intent or existing.plan.goal != goal:
+                    raise ValueError("MISSION_CHILD_IDENTITY_MISMATCH")
+                return existing.model_dump(mode="json")
+            # Check the mutable slot before the job directory exists: taking the
+            # lock creates it, so a rejected create would otherwise leave an orphan
+            # that list() reports as a BLOCKED job with an empty goal.
+            if intent.intent != "query.status":
+                self.assert_mutable_slot(current_job_id=job_id, mission_id=intent.mission_id if mission_child else None)
+            try:
+                with self.store.lock(job_id):
+                    job = TestJob(job_id=job_id, intent=intent, plan=TestPlan(goal=goal), **job_source_identity(self.root))
+                    job = self.store.save(job, "CREATED")
+            except BaseException:
+                self.store.remove_empty_directory(job_id)
+                raise
         return job.model_dump(mode="json")
 
     def assert_mutable_slot(self, current_job_id=None, mission_id=None):

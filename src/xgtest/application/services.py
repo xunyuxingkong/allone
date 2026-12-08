@@ -469,5 +469,21 @@ class AcceptanceService:
         final = generate_final_acceptance(ctx.root, package_path, allowed_signers_path=ctx.allowed_signers_path, revoked_path=ctx.revoked_path,
             policy_path=self.directory / "governance-policy.json", release_checks_path=ctx.root / "acceptance/query-generation-mvp/release-checks-v14.json")
         write_json(self.directory / "final-acceptance.json", final)
-        return ActionResult(action="acceptance.post_verify", status="PASS" if verified["package_integrity"] == "PASS" else "FAIL", outputs={"post": verified, "formal_final": final},
-            evidence_refs=[ctx.relative(package_path), ctx.relative(self.directory / "final-acceptance.json")], blockers=[item["code"] for item in verified.get("errors", [])])
+        # A complete package is not a delivered release. The formal decision is
+        # derived from the post-run regression, release checks and governance
+        # policy, so a HOLD must block the job instead of completing it.
+        codes = lambda items: [str(item.get("code") if isinstance(item, dict) else item) for item in items]
+        held = final.get("status") == "HOLD"
+        # Integrity is checked before the formal decision: a package whose own
+        # hashes do not verify is a hard failure, and reporting it as merely
+        # "blocked" would hide that nothing about it can be trusted.
+        integrity = verified["package_integrity"] == "PASS"
+        if not integrity:
+            status = "FAIL"
+        elif held:
+            status = "BLOCKED"
+        else:
+            status = "PASS"
+        blockers = list(dict.fromkeys([*codes(verified.get("errors", [])), *codes(final.get("blockers", []))]))
+        return ActionResult(action="acceptance.post_verify", status=status, outputs={"post": verified, "formal_final": final},
+            evidence_refs=[ctx.relative(package_path), ctx.relative(self.directory / "final-acceptance.json")], blockers=blockers)

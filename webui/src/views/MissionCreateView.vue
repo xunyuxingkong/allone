@@ -47,9 +47,9 @@ const estimate = computed(() => {
   const featureRanges: Record<string, [number, number]> = {
     join: [40, 60], filter: [40, 70], aggregate: [30, 60], subquery: [30, 60], sort_limit: [20, 40],
   }
-  const ranges = form.features.map((feature) => {
-    if (form.strategy === 'SMOKE') return [0, 30] as [number, number]
-    if (form.strategy === 'FULL') return [500, 2000] as [number, number]
+  const ranges = form.features.map((feature): [number, number] => {
+    if (form.strategy === 'SMOKE') return [0, 30]
+    if (form.strategy === 'FULL') return [500, 2000]
     return featureRanges[feature] ?? [0, 0]
   })
   const min = ranges.reduce((total, range) => total + range[0], 0)

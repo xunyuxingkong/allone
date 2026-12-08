@@ -1,0 +1,52 @@
+schema_version: "1"
+module: query
+description: >
+  Query 模块的必测能力清单。`required: true` 的条目共同构成“Query 模块完成”的分母；
+  未建模、环境不支持或尚未纳入必测的条目必须写明原因，不允许从分母中静默消失。
+  清单只声明 Core 今天能建模并度量覆盖的能力，不宣称内核分支覆盖。
+items:
+  - id: join
+    required: true
+    availability: available
+    model: models/query/join.yaml
+    template: generators/query/templates/join.yaml
+    strategies: [all_values, pairwise]
+    acceptance_note: >
+      外连接的空扩展、重复行与 NULL 语义必须有能区分错误行为的断言；
+      验收矩阵与候选基线见 docs/Query_Generation_JOIN_Model_v2.md。
+  - id: filter
+    required: true
+    availability: available
+    model: models/query/filter.yaml
+    template: generators/query/templates/filter.yaml
+    strategies: [all_values, pairwise]
+    acceptance_note: 三值逻辑与 datatype 字面量编码需可观测；LIKE 判 label，比较类判 key。
+  - id: aggregate
+    required: true
+    availability: available
+    model: models/query/aggregate.yaml
+    template: generators/query/templates/aggregate.yaml
+    strategies: [all_values, pairwise]
+    acceptance_note: NUMERIC 精度与 NULL 聚合（E17091）需先在真实库复测，预期值不得取自库输出。
+  - id: subquery
+    required: true
+    availability: available
+    model: models/query/subquery.yaml
+    template: generators/query/templates/subquery.yaml
+    strategies: [all_values, pairwise]
+    acceptance_note: 相关/非相关、EXISTS/IN/ANY/ALL 与含 NULL 集合的 UNKNOWN 传播需分别可见。
+  - id: sort_limit
+    required: true
+    availability: available
+    model: models/query/sort_limit.yaml
+    template: generators/query/templates/sort_limit.yaml
+    strategies: [all_values, pairwise]
+    acceptance_note: 排序稳定性、NULL 排序位置与 LIMIT/OFFSET 边界需可区分。
+  - id: union
+    required: false
+    availability: not_modelled
+    model: null
+    template: null
+    reason: >
+      尚无 Test Model 与模板，仅作为选测范围名称出现在设计文档中；
+      当前不计入 Query 模块必测分母，接入前需要模型、模板与预期值来源评审。

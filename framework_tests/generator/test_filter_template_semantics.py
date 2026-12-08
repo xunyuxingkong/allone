@@ -1,6 +1,7 @@
 """Every legal Filter assignment must render observable, mutation-viable SQL."""
 
 from pathlib import Path
+import re
 
 import pytest
 import yaml
@@ -9,7 +10,7 @@ from xgtest.core.models import CaseExecutionStatus, QueryCaseReport, QueryStepRe
 from xgtest.design.coverage import valid_assignments
 from xgtest.design.model import load_test_model
 from xgtest.generator.candidate import case_payload, static_validate_candidate
-from xgtest.generator.filter_template import _fixture, render_filter
+from xgtest.generator.filter_template import _NULL_LABEL, _fixture, render_filter
 from xgtest.generator.lifecycle import validate_candidate_mutation
 
 
@@ -32,11 +33,15 @@ def test_every_valid_assignment_renders_observable_rows() -> None:
         ranks, with_null = _fixture(assignment["null_handling"])
         universe = len(ranks) + (1 if with_null else 0)
         assert 0 < len(rows) < universe, assignment
-        # Under a bare predicate, the NULL row is kept only by IS NULL (three-valued
-        # logic drops it for every comparison). `or` adds `d.k IS NULL` and `not`
-        # inverts, so the invariant is scoped to `interaction == "none"`.
+        # Under a bare predicate over `k`, the NULL row is kept only by IS NULL
+        # (three-valued logic drops it for every comparison). `or` adds
+        # `d.k IS NULL` and `not` inverts, so the invariant is scoped to
+        # `interaction == "none"` and to predicates that test `k` itself.
+        # `like` tests `d.label` instead: the NULL row's label ('rn') matches
+        # 'r%', so the row survives with a NULL key. That keeps the projection of
+        # a NULL through a label predicate observable, and a real Xugu returns it.
         null_kept = any(row[0] is None for row in rows)
-        if assignment["interaction"] == "none":
+        if assignment["interaction"] == "none" and assignment["predicate"] != "like":
             assert null_kept == (assignment["predicate"] == "is_null"), assignment
         # Datatype literal encoding is datatype-specific.
         if assignment["datatype"] == "date":
@@ -45,6 +50,30 @@ def test_every_valid_assignment_renders_observable_rows() -> None:
             assert "'a' AS k" in sql
         else:
             assert "CAST(2 AS INTEGER)" in sql
+
+
+def test_like_pattern_is_the_only_thing_deciding_null_survival() -> None:
+    """A label predicate keeps the NULL row exactly when its label matches the pattern.
+
+    The SQL fragment and the expected rows must read one constant. Both sides used
+    to hardcode their own copy of the prefix, so editing one silently produced
+    candidates whose `expected` disagreed with the SQL.
+    """
+    model = load_test_model(ROOT / "models/query/filter.yaml")
+    checked = 0
+    for assignment in valid_assignments(model):
+        if assignment["predicate"] != "like" or assignment["interaction"] != "none":
+            continue
+        rendered = render_filter(model, assignment)
+        match = re.search(r"d\.label LIKE '([^']+)'", rendered["sql"])
+        assert match, rendered["sql"]
+        literal = match.group(1)
+        assert literal.endswith("%"), literal
+        _, with_null = _fixture(assignment["null_handling"])
+        kept = any(row[0] is None for row in rendered["expected"]["rows"])
+        assert kept == (with_null and _NULL_LABEL.startswith(literal[:-1])), assignment
+        checked += 1
+    assert checked, "no bare LIKE assignment was exercised"
 
 
 def test_less_than_comparison_assignment_drops_the_boundary_row() -> None:

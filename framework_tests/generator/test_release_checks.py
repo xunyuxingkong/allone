@@ -2,7 +2,17 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from xgtest.generator import release_checks as checks
+
+
+@pytest.fixture(autouse=True)
+def stable_platform(monkeypatch):
+    # The tests replace subprocess.run globally; Windows platform detection also
+    # invokes subprocess and expects text output, so isolate environment identity.
+    monkeypatch.setattr(checks.platform, "system", lambda: "TestOS")
+    monkeypatch.setattr(checks.platform, "machine", lambda: "test-arch")
 
 
 def _frontend_fixture(root):

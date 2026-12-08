@@ -143,16 +143,29 @@ def _matches(predicate: str, result: str, rank: int, *, correlated: bool) -> boo
     return is_match if predicate == "in" else not is_match
 
 
-def is_mutation_observable(model: TestModel, assignment: dict[str, str]) -> bool:
-    """Whether this assignment's result set is partial, hence mutation-killable.
+def flipped_assignment(assignment: dict[str, str]) -> dict[str, str] | None:
+    """The same assignment under the flipped set-membership predicate, if any."""
+    if assignment["predicate"] not in {"in", "not_in"}:
+        return None
+    flipped = "not_in" if assignment["predicate"] == "in" else "in"
+    return {**assignment, "predicate": flipped}
 
-    A predicate mutation can only be detected when the result is neither empty nor
-    the whole outer relation: an all-or-nothing result (e.g. IN over a disjoint
-    set) looks identical under the mutated predicate. Non-observable cases remain
-    valid tests; they simply do not carry a mutation.
+
+def is_mutation_observable(model: TestModel, assignment: dict[str, str]) -> bool:
+    """Whether flipping the predicate changes the expected rows, hence killable.
+
+    Observability is not the same as a partial result. An IN over a NULL-only
+    correlated probe drops every row while its NOT IN keeps the non-decoy rows,
+    so the flip is visible even though the original result is empty. A flip that
+    returns the same rows (e.g. NOT IN over a NULL set, UNKNOWN for everyone)
+    cannot be killed and must not carry a mutation. Predicates without a flip
+    mutation fall back to the partial-result requirement.
     """
     rows = render_subquery(model, assignment)["expected"]["rows"]
-    return 0 < len(rows) < len(_OUTER)
+    flipped = flipped_assignment(assignment)
+    if flipped is None:
+        return 0 < len(rows) < len(_OUTER)
+    return render_subquery(model, flipped)["expected"]["rows"] != rows
 
 
 def render_subquery(model: TestModel, assignment: dict[str, str]) -> dict[str, Any]:

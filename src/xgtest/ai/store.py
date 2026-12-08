@@ -39,6 +39,21 @@ class JobStore:
             raise ValueError("JOB_PATH_INVALID")
         return path
 
+    def remove_empty_directory(self, job_id: str) -> None:
+        """Drop a job directory that never received state, e.g. after a rejected create.
+
+        ``lock`` creates the directory before any checkpoint is written, so a
+        validation failure would otherwise surface in ``list`` as a phantom job
+        with an empty goal. Only an empty directory is removed; a checkpointed job
+        is never touched.
+        """
+        directory = self.directory(job_id)
+        try:
+            if directory.is_dir() and not any(directory.iterdir()):
+                directory.rmdir()
+        except OSError:
+            pass
+
     @contextmanager
     def lock(self, job_id: str):
         directory = self.directory(job_id)

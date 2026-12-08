@@ -9,7 +9,7 @@ from xgtest.core.models import CaseExecutionStatus, QueryCaseReport, QueryStepRe
 from xgtest.design.coverage import valid_assignments
 from xgtest.design.model import load_test_model
 from xgtest.generator.candidate import case_payload, static_validate_candidate
-from xgtest.generator.subquery_template import _OUTER, is_mutation_observable, render_subquery
+from xgtest.generator.subquery_template import _OUTER, flipped_assignment, is_mutation_observable, render_subquery
 from xgtest.generator.lifecycle import validate_candidate_mutation
 
 
@@ -32,21 +32,38 @@ def test_every_valid_assignment_renders_a_read_only_subquery() -> None:
         assert set(labels) <= {label for label, _ in _OUTER}
 
 
-def test_mutation_observability_matches_partial_results() -> None:
-    """The plugin's mutation applies exactly where the result is partial."""
-    from xgtest.generator.plugins import SubqueryPlugin
+def test_mutation_observability_matches_flipped_results() -> None:
+    """The plugin's flip applies exactly where it changes the expected rows."""
     model = load_test_model(ROOT / "models/query/subquery.yaml")
-    plugin = SubqueryPlugin()
     for assignment in valid_assignments(model):
-        rows = render_subquery(model, assignment)["expected"]["rows"]
-        partial = 0 < len(rows) < len(_OUTER)
-        if is_mutation_observable(model, assignment):
-            assert partial, assignment
+        flipped = flipped_assignment(assignment)
+        if flipped is None:
+            continue
+        original = render_subquery(model, assignment)["expected"]["rows"]
+        mutated = render_subquery(model, flipped)["expected"]["rows"]
         # The plugin's predicate is keyed on IN/NOT IN shapes only.
         applies = (assignment["predicate"] == "in" and assignment["subquery_result"] in {"matching", "with_null"}) or (
             assignment["predicate"] == "not_in" and assignment["subquery_result"] == "matching")
-        if assignment["predicate"] in {"in", "not_in"} and applies:
-            assert partial, assignment
+        if applies:
+            assert mutated != original, assignment
+            assert is_mutation_observable(model, assignment), assignment
+        assert is_mutation_observable(model, assignment) == (mutated != original), assignment
+
+
+def test_correlated_in_over_null_probe_is_empty_yet_flippable() -> None:
+    """IN sees only NULL (UNKNOWN) per row; NOT IN keeps the non-decoy rows.
+
+    The original result is empty, so a partial-result rule would wrongly call this
+    case un-mutable. The flip still changes the rows, so the mutation is killable.
+    """
+    model = load_test_model(ROOT / "models/query/subquery.yaml")
+    assignment = next(row for row in valid_assignments(model)
+                      if row["predicate"] == "in" and row["correlation"] == "correlated"
+                      and row["subquery_result"] == "with_null")
+    assert render_subquery(model, assignment)["expected"]["rows"] == []
+    flipped_rows = render_subquery(model, flipped_assignment(assignment))["expected"]["rows"]
+    assert flipped_rows
+    assert is_mutation_observable(model, assignment)
 
 
 def test_in_flip_mutation_must_change_trial_result(tmp_path: Path) -> None:

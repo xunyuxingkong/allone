@@ -18,6 +18,7 @@ from .query.loader import validate_query_directory
 from .query.runner import run_query_cases
 from .design.model import load_test_model
 from .design.coverage import FileCoverageSource, coverage_gap
+from .generator.baseline import inspect_feature
 from .generator.plugins import FEATURE_PLUGINS
 from .generator.scope import AcceptanceScope
 from .query.compiler import QueryExecutable
@@ -266,6 +267,17 @@ def _candidate_list(args: argparse.Namespace) -> int:
         if args.status is None or case.metadata.status.value == args.status:
             rows.append({"case_id": case.metadata.id, "status": case.metadata.status.value, "path": str(path)})
     print(json.dumps(rows, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+def _baseline_inspect(args: argparse.Namespace) -> int:
+    report = inspect_feature(Path(args.root), args.feature, profile_path=Path(args.runtime_profile))
+    output = Path(args.output) if args.output else None
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps({"feature": report["feature"], "counts": report["counts"],
+                      "output": str(output) if output else None}, ensure_ascii=False, sort_keys=True))
     return 0
 
 
@@ -544,6 +556,14 @@ def main() -> None:
     candidate_promote.add_argument("--strategy", choices=("all_values", "pairwise"), default="pairwise")
     candidate_promote.add_argument("--snapshot", default=root / "artifacts" / "coverage" / "query.join-pairwise.json")
     candidate_promote.set_defaults(handler=_candidate_promote)
+    baseline = commands.add_parser("baseline")
+    baseline_commands = baseline.add_subparsers(dest="baseline_command", required=True)
+    baseline_inspect = baseline_commands.add_parser("inspect")
+    baseline_inspect.add_argument("--root", default=root)
+    baseline_inspect.add_argument("--feature", default="join")
+    baseline_inspect.add_argument("--runtime-profile", type=Path, default=root / "artifacts" / "runtime-profile-v15.json")
+    baseline_inspect.add_argument("--output", type=Path)
+    baseline_inspect.set_defaults(handler=_baseline_inspect)
     candidate_dedup = candidate_commands.add_parser("dedup")
     candidate_dedup.add_argument("--path", default=root / "candidates" / "query" / "join")
     candidate_dedup.add_argument("--cases", default=root / "cases" / "query")

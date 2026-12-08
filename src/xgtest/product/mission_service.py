@@ -5,6 +5,7 @@ import uuid
 import json
 from pathlib import Path
 
+from xgtest.product.capabilities import load_module_capabilities, scope_summary
 from xgtest.product.contracts import MissionChildJob, TestMission, strategy_estimate
 from xgtest.product.store import MissionStore
 
@@ -294,6 +295,25 @@ class MissionService:
             })
         return views
 
+    def _scope_block(self, mission: TestMission) -> dict:
+        """Module scope from the capability manifest, not a hardcoded note."""
+        try:
+            capabilities = load_module_capabilities(self.root, mission.module)
+        except (OSError, ValueError) as error:
+            # An unreadable or drifting manifest must show up as unknown scope; it
+            # must never be reported as "nothing left to model".
+            return {
+                "manifest_status": "INVALID", "errors": [str(error)],
+                "scope_classes": {"requested": list(mission.features), "testable": [],
+                                  "unmodelled": [], "environment_unsupported": [],
+                                  "excluded": sorted(mission.excluded_scope), "unknown": list(mission.features)},
+                "unmodelled_scope": [], "tracked_unmodelled_scope": [], "required_scope": [],
+                "module_complete_capability": False,
+            }
+        summary = scope_summary(capabilities, list(mission.features), list(mission.excluded_scope))
+        summary["manifest_status"] = "VALID"
+        return summary
+
     def view(self, mission_id: str) -> dict:
         mission = self.store.load(mission_id)
         state = self._job_state(mission)
@@ -406,6 +426,70 @@ class MissionService:
             "failure_count": sum(known("failure_count")), "candidate_count": sum(item["candidate_count"] for item in latest_views),
             "ai_findings_count": sum(item["ai_findings_count"] for item in latest_views),
         }
+        scope = self._scope_block(mission)
+        scope_classes = scope.get("scope_classes") or {}
+        applied_strategy = "all_values" if mission.strategy == "FULL" else "pairwise"
+        coverage_rows = {item["feature"]: item.get("coverage") for item in latest_views}
+
+        def achieved(feature: str) -> bool:
+            row = coverage_rows.get(feature) or {}
+            return row.get("status") == "PASS" and row.get("active_missing") == 0
+
+        # A request the manifest cannot resolve must not leave the denominator: an
+        # unknown feature is reported as missing, never silently dropped.
+        unresolved = [feature for feature in scope_classes.get("unknown") or []
+                      if feature not in (scope_classes.get("testable") or [])]
+        testable = [*(scope_classes.get("testable") or []), *unresolved]
+        coverage_by_strategy: dict[str, dict] = {}
+        for strategy in ("pairwise", "all_values"):
+            if strategy != applied_strategy:
+                # Pairwise and all-values are different denominators; one run may not
+                # stand in for the other, so the other strategy is explicitly uncomputed.
+                coverage_by_strategy[strategy] = {
+                    "status": "NOT_COMPUTED",
+                    "reason": f"本次任务按 {applied_strategy} 计算覆盖，其结果不能用于表达 {strategy}",
+                    "covered": [], "missing": testable}
+                continue
+            computed = [feature for feature in testable if coverage_rows.get(feature) is not None]
+            missing = [feature for feature in testable if feature not in computed or not achieved(feature)]
+            coverage_by_strategy[strategy] = {
+                "status": ("NOT_COMPUTED" if not computed else
+                           ("ACHIEVED" if len(computed) == len(testable) and not missing else "NOT_ACHIEVED")),
+                "covered": [feature for feature in computed if feature not in missing], "missing": missing}
+        scope_complete = coverage_by_strategy[applied_strategy]["status"] == "ACHIEVED"
+
+        # Module completion is not mission completion. Covering JOIN proves JOIN;
+        # Query is delivered only when every required capability carries a passing
+        # coverage result under the applied strategy. Required features this mission
+        # never ran stay in `missing` instead of disappearing with the scope.
+        required = list(scope.get("required_scope") or [])
+        module_missing = [feature for feature in required if not achieved(feature)]
+        if not any(coverage_rows.get(feature) is not None for feature in required):
+            module_coverage = "NOT_COMPUTED"
+        else:
+            module_coverage = "ACHIEVED" if required and not module_missing else "NOT_ACHIEVED"
+        module_scope = {
+            "required": required,
+            "capability_complete": scope.get("module_complete_capability", False),
+            "manifest_status": scope.get("manifest_status"),
+            "unmodelled": scope.get("unmodelled_scope", []),
+            "tracked_unmodelled": scope.get("tracked_unmodelled_scope", []),
+            "coverage": {
+                "strategy": applied_strategy, "status": module_coverage,
+                "covered": [feature for feature in required if feature not in module_missing],
+                "missing": module_missing,
+                "not_run_in_this_mission": [feature for feature in required
+                                            if coverage_rows.get(feature) is None],
+            },
+            "coverage_by_strategy": {name: (module_coverage if name == applied_strategy else "NOT_COMPUTED")
+                                     for name in coverage_by_strategy},
+        }
+        if scope.get("manifest_status") != "VALID":
+            completeness_note = "MODULE_SCOPE_UNKNOWN"
+        elif scope.get("unmodelled_scope") or module_coverage != "ACHIEVED":
+            completeness_note = "MODULE_FULL_INCOMPLETE"
+        else:
+            completeness_note = "MODULE_FULL_COMPLETE"
         return {
             "mission": mission.model_dump(mode="json"),
             "state": state,
@@ -413,7 +497,10 @@ class MissionService:
             "executed_scope": executed,
             "covered_scope": covered,
             "excluded_scope": list(mission.excluded_scope),
-            "unmodelled_scope": [],
+            "unmodelled_scope": scope.get("unmodelled_scope", []),
+            "scope_classes": scope.get("scope_classes"),
+            "module_scope": module_scope,
+            "tracked_unmodelled_scope": scope.get("tracked_unmodelled_scope", []),
             "execution_policy": {
                 "strategy": mission.strategy,
                 "coverage_strategy": "all_values" if mission.strategy == "FULL" else "pairwise",
@@ -426,15 +513,18 @@ class MissionService:
             "generation_progress": {
                 **generation,
                 "coverage_target": "SMOKE_BUDGET_OR_NO_GAP" if mission.strategy == "SMOKE" else "DEFINED_SCOPE_COVERAGE",
-                "pairwise_complete": len(covered) == len(mission.features),
+                "pairwise_complete": applied_strategy == "pairwise" and scope_complete,
+                "strategy_complete": scope_complete,
+                "module_complete": module_coverage == "ACHIEVED",
                 **smoke_completion,
             },
+            "coverage_by_strategy": coverage_by_strategy,
             "approval_review": approval_review,
             "estimate": estimate,
             "feature_jobs": child_views,
             "feature_summary": feature_summary,
             "ai_summary": self.ai_summary(mission_id),
-            "completeness_note": "MODULE_FULL_INCOMPLETE",
+            "completeness_note": completeness_note,
         }
 
     @staticmethod

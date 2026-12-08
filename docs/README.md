@@ -10,6 +10,7 @@
 - [修订与验收索引](01_Architecture_Review_and_Refinement.md)：问题、修改位置、实现前必须完成的验证。
 - [工程实施顺序与阶段验收](13_Engineering_Implementation_Order_Revised.md)：G0A/G0B 冻结、Driver/Adapter 验证、首批样板，以及 Phase 1–6 的工作包与依赖顺序。
 - [Query Generation MVP 使用与边界](Query_Generation_MVP.md)：JOIN Test Model、覆盖缺口、确定性候选生成、校验/试运行/评审/晋升 CLI 工作流。
+- [Query 模块交付口径与 JOIN 基线](15_Query_Module_Baseline_v1.md)：必测能力清单、范围五分类、策略分离、正式验收传播与当前 JOIN 基线快照。
 - [优化清单与逐项评审](XG_DB_Test_v1.1_可优化项_List.md)：第 9–10 节解释采纳、调整和原建议中的不准确之处。
 - [架构图 SVG](../架构图_v1.svg) / [PNG](../架构图.png)：五平面与可靠执行、质量反馈路径。
 

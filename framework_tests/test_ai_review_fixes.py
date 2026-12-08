@@ -77,31 +77,51 @@ def test_stale_accepted_review_cannot_open_acceptance(controller, review_service
     with pytest.raises(ValueError, match="ACTION_NOT_ELIGIBLE"): act(controller, review_service[0], "acceptance.inspect")
 
 
-def test_control_plane_change_blocks_resume_and_action(controller):
+def test_mission_logic_change_blocks_resume_and_action(controller):
+    """The workflow source gates the job; a machine-contract edit does not."""
     from xgtest.core.contract_set import build_contract_descriptor
     source = controller.root / "src/xgtest/ai/controller.py"
     source.parent.mkdir(parents=True)
     source.write_text("original logic")
     job_id = create(controller)
-    execution_id = build_contract_descriptor(controller.root)["contract_set_id"]
+    before = build_contract_descriptor(controller.root)
+    recorded = controller.store.load(job_id).mission_logic_layer_id
+    assert recorded == before["layers"]["mission_logic"]["id"]
     source.write_text("changed logic")
-    assert build_contract_descriptor(controller.root)["contract_set_id"] == execution_id
-    with pytest.raises(ValueError, match="JOB_CONTROL_PLANE_CHANGED"):
+    after = build_contract_descriptor(controller.root)
+    assert after["contract_set_id"] == before["contract_set_id"]
+    assert after["layers"]["mission_logic"]["id"] != recorded
+    with pytest.raises(ValueError, match="JOB_MISSION_LOGIC_CHANGED"):
         controller.resume(job_id, controller.store.load(job_id).revision)
     stored = controller.store.load(job_id)
     assert stored.state == "BLOCKED"
-    assert stored.blockers == ["JOB_CONTROL_PLANE_CHANGED"]
-    assert stored.control_plane_layer_id != build_contract_descriptor(controller.root)["layers"]["control_plane"]["id"]
-    with pytest.raises(ValueError, match="JOB_CONTROL_PLANE_CHANGED"): act(controller, job_id, "project.inspect")
+    assert stored.blockers == ["JOB_MISSION_LOGIC_CHANGED"]
+    with pytest.raises(ValueError, match="JOB_MISSION_LOGIC_CHANGED"): act(controller, job_id, "project.inspect")
     assert controller.status(job_id)["eligible_actions"] == []
     assert controller.store.load(job_id).action_results == []
+
+
+def test_ui_only_change_keeps_the_job_resumable(controller):
+    """A page or style edit is control_plane only and must not block the job."""
+    from xgtest.core.contract_set import build_contract_descriptor
+    style = controller.root / "webui/src/style.css"
+    style.parent.mkdir(parents=True, exist_ok=True)
+    style.write_text("a { color: red }")
+    job_id = create(controller)
+    before = build_contract_descriptor(controller.root)
+    style.write_text("a { color: blue }")
+    after = build_contract_descriptor(controller.root)
+    assert after["layers"]["control_plane"]["id"] != before["layers"]["control_plane"]["id"]
+    assert after["layers"]["mission_logic"]["id"] == before["layers"]["mission_logic"]["id"]
+    assert controller.identity_error(controller.store.load(job_id)) is None
 
 
 def test_missing_legacy_identity_is_not_silently_adopted(controller):
     job_id = create(controller)
     job = controller.store.load(job_id)
+    # A legacy job predates the workflow identity, so it carries neither layer id.
     with controller.store.lock(job_id):
-        controller.store.save(job.model_copy(update={"control_plane_layer_id": None}), "PAUSED")
+        controller.store.save(job.model_copy(update={"control_plane_layer_id": None, "mission_logic_layer_id": None}), "PAUSED")
     with pytest.raises(ValueError, match="JOB_CONTROL_PLANE_IDENTITY_MISSING"):
         controller.resume(job_id, controller.store.load(job_id).revision)
 
@@ -203,6 +223,9 @@ def test_real_stdio_mcp_create_and_inspect_does_not_hang(tmp_path):
     import sys
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+    from xgtest.ai.identity import git_output
+
+    expected_commit = git_output(tmp_path, ["rev-parse", "HEAD"]).decode("ascii").strip() or None
 
     async def run():
         code = "import sys; from xgtest.ai.controller import JobController; import xgtest.ai.mcp_server as app; app.controller=JobController(sys.argv[1]); app.server.run(transport='stdio')"
@@ -212,7 +235,7 @@ def test_real_stdio_mcp_create_and_inspect_does_not_hang(tmp_path):
                 created = await session.call_tool("create_test_job", {"goal": "Verify bounded Git reads under stdio MCP", "intent": {"intent": "query.status"}})
                 assert not created.isError
                 job = json.loads(created.content[0].text)
-                assert job["control_plane_layer_id"] and job["git_commit"] is None
+                assert job["control_plane_layer_id"] and job["git_commit"] == expected_commit
                 result = await session.call_tool("execute_test_action", {"job_id": job["job_id"], "request": {
                     "request_id": "inspect", "expected_revision": 1, "action": {"action": "project.inspect", "reason": "Exercise Git metadata subprocesses"}}})
                 assert not result.isError

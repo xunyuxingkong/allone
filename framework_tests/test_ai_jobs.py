@@ -177,7 +177,9 @@ def test_promotion_resume_and_post_regression(controller, monkeypatch):
         calls.append("core recovery")
         return ActionResult(action="acceptance.promote", status="PASS", outputs={"fixture": "synthetic"})
     monkeypatch.setattr(acceptance, "promote", promote)
-    acceptance.post_verify = lambda regression: ActionResult(action="acceptance.post_verify", status="PASS", outputs={"formal_final": "HOLD"})
+    # The real service only passes post-verify when the formal decision is not HOLD.
+    acceptance.post_verify = lambda regression: ActionResult(action="acceptance.post_verify", status="PASS",
+        outputs={"formal_final": {"status": "PASS_WITH_EXCEPTION"}})
     controller.resume(job_id, job.revision)
     assert calls == ["core recovery"]
     assert {"action": "module.regression", "case_id": None} in controller.status(job_id)["eligible_actions"]
@@ -185,7 +187,70 @@ def test_promotion_resume_and_post_regression(controller, monkeypatch):
     act(controller, job_id, "module.regression", "post_regression")
     result = act(controller, job_id, "acceptance.post_verify")
     assert result["state"] == "COMPLETED"
-    assert result["action_results"][-1]["outputs"]["formal_final"] == "HOLD"
+    assert result["action_results"][-1]["outputs"]["formal_final"]["status"] == "PASS_WITH_EXCEPTION"
+
+
+def test_post_verify_hold_blocks_instead_of_completing(tmp_path, monkeypatch):
+    """A complete package with a HOLD decision must not be recorded as delivered."""
+    from types import SimpleNamespace
+    from xgtest.application import services
+    job_dir = tmp_path / "job"
+    (job_dir / "acceptance").mkdir(parents=True)
+    (job_dir / "acceptance" / "promotion-result.json").write_text(json.dumps({"receipt": "receipt.json"}), encoding="utf-8")
+    ctx = SimpleNamespace(root=tmp_path, job_dir=job_dir, profile_path=tmp_path / "profile.json",
+        approval_path=tmp_path / "approval.json", allowed_signers_path=tmp_path / "signers.json", revoked_path=None,
+        relative=lambda path: path.name)
+    monkeypatch.setattr(services, "freeze_post_promotion_package", lambda *a, **k: {"frozen": True})
+    monkeypatch.setattr(services, "verify_post_promotion_package",
+        lambda *a, **k: {"package_integrity": "PASS", "errors": []})
+    monkeypatch.setattr(services, "generate_final_acceptance", lambda *a, **k: {
+        "status": "HOLD", "blockers": [{"case_id": "*", "code": "FINAL_CI_GATE_INCOMPLETE"}]})
+    result = services.AcceptanceService(ctx).post_verify(SimpleNamespace(outputs={"directory": "regression"}))
+    assert result.status == "BLOCKED"
+    assert result.blockers == ["FINAL_CI_GATE_INCOMPLETE"]
+    assert result.outputs["formal_final"]["status"] == "HOLD"
+
+
+def test_post_verify_passes_only_when_formal_decision_passes(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from xgtest.application import services
+    job_dir = tmp_path / "job"
+    (job_dir / "acceptance").mkdir(parents=True)
+    (job_dir / "acceptance" / "promotion-result.json").write_text(json.dumps({"receipt": "receipt.json"}), encoding="utf-8")
+    ctx = SimpleNamespace(root=tmp_path, job_dir=job_dir, profile_path=tmp_path / "profile.json",
+        approval_path=tmp_path / "approval.json", allowed_signers_path=tmp_path / "signers.json", revoked_path=None,
+        relative=lambda path: path.name)
+    monkeypatch.setattr(services, "freeze_post_promotion_package", lambda *a, **k: {"frozen": True})
+    monkeypatch.setattr(services, "verify_post_promotion_package",
+        lambda *a, **k: {"package_integrity": "PASS", "errors": []})
+    monkeypatch.setattr(services, "generate_final_acceptance",
+        lambda *a, **k: {"status": "PASS_WITH_EXCEPTION", "blockers": []})
+    result = services.AcceptanceService(ctx).post_verify(SimpleNamespace(outputs={"directory": "regression"}))
+    assert result.status == "PASS" and result.blockers == []
+
+
+def test_post_verify_reports_integrity_failure_as_fail_even_when_held(tmp_path, monkeypatch):
+    """A package that fails its own hashes is a hard FAIL, not merely blocked.
+
+    Both conditions hold here; reporting BLOCKED would suggest the artifact is
+    trustworthy and only waiting on a human, which it is not.
+    """
+    from types import SimpleNamespace
+    from xgtest.application import services
+    job_dir = tmp_path / "job"
+    (job_dir / "acceptance").mkdir(parents=True)
+    (job_dir / "acceptance" / "promotion-result.json").write_text(json.dumps({"receipt": "receipt.json"}), encoding="utf-8")
+    ctx = SimpleNamespace(root=tmp_path, job_dir=job_dir, profile_path=tmp_path / "profile.json",
+        approval_path=tmp_path / "approval.json", allowed_signers_path=tmp_path / "signers.json", revoked_path=None,
+        relative=lambda path: path.name)
+    monkeypatch.setattr(services, "freeze_post_promotion_package", lambda *a, **k: {"frozen": True})
+    monkeypatch.setattr(services, "verify_post_promotion_package",
+        lambda *a, **k: {"package_integrity": "FAIL", "errors": [{"case_id": "*", "code": "MANIFEST_HASH_MISMATCH"}]})
+    monkeypatch.setattr(services, "generate_final_acceptance", lambda *a, **k: {
+        "status": "HOLD", "blockers": [{"case_id": "*", "code": "FINAL_CI_GATE_INCOMPLETE"}]})
+    result = services.AcceptanceService(ctx).post_verify(SimpleNamespace(outputs={"directory": "regression"}))
+    assert result.status == "FAIL"
+    assert result.blockers == ["MANIFEST_HASH_MISMATCH", "FINAL_CI_GATE_INCOMPLETE"]
 
 
 def test_context_hash_accepts_runtime_floats():

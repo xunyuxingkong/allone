@@ -516,3 +516,145 @@ def test_job_identity_tracks_workflow_but_preserves_legacy(service):
     assert service.controller.status(job_id)["state"] == "BLOCKED"
     with pytest.raises(ValueError, match="JOB_MISSION_LOGIC_CHANGED"):
         service.controller.resume(job_id, job.revision)
+
+
+MANIFEST_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _repo_capabilities():
+    from xgtest.product.capabilities import load_module_capabilities
+    return load_module_capabilities(MANIFEST_ROOT)
+
+
+def test_missing_manifest_reports_unknown_scope(service):
+    """A repository without a manifest must not look like a complete module."""
+    created = service.create(DEFINITION)
+    view = service.view(created["mission"]["mission_id"])
+    assert view["module_scope"]["manifest_status"] == "INVALID"
+    assert view["completeness_note"] == "MODULE_SCOPE_UNKNOWN"
+
+
+def test_mission_scope_comes_from_the_capability_manifest(service, monkeypatch):
+    from xgtest.product import mission_service
+    capabilities = _repo_capabilities()
+    monkeypatch.setattr(mission_service, "load_module_capabilities", lambda root, module: capabilities)
+    created = service.create({**DEFINITION, "features": ["join", "filter"]})
+    view = service.view(created["mission"]["mission_id"])
+    assert view["scope_classes"]["testable"] == ["join", "filter"]
+    assert view["scope_classes"]["excluded"] == ["concurrency", "performance"]
+    assert view["module_scope"]["required"] == ["join", "filter", "aggregate", "subquery", "sort_limit"]
+    assert view["module_scope"]["capability_complete"] is True
+    assert view["unmodelled_scope"] == []
+    # Nothing has run yet: capability is complete, coverage is not, so the module is not.
+    assert view["completeness_note"] == "MODULE_FULL_INCOMPLETE"
+    assert view["coverage_by_strategy"]["pairwise"]["status"] == "NOT_COMPUTED"
+
+
+def test_required_unmodelled_feature_keeps_the_module_incomplete(service, monkeypatch):
+    from xgtest.product import mission_service
+    capabilities = _repo_capabilities()
+    items = [item.model_copy(update={"availability": "not_modelled", "model": None, "template": None,
+                                     "strategies": [], "reason": "synthetic"}) if item.id == "join" else item
+             for item in capabilities.items]
+    monkeypatch.setattr(mission_service, "load_module_capabilities",
+                        lambda root, module: capabilities.model_copy(update={"items": items}))
+    created = service.create(DEFINITION)
+    view = service.view(created["mission"]["mission_id"])
+    assert view["unmodelled_scope"] == ["join"]
+    assert view["scope_classes"]["testable"] == []
+    assert view["scope_classes"]["unmodelled"] == ["join"]
+    assert view["module_scope"]["capability_complete"] is False
+    assert view["completeness_note"] == "MODULE_FULL_INCOMPLETE"
+
+
+def test_full_strategy_does_not_reuse_the_pairwise_denominator(service, monkeypatch):
+    from xgtest.product import mission_service
+    capabilities = _repo_capabilities()
+    monkeypatch.setattr(mission_service, "load_module_capabilities", lambda root, module: capabilities)
+    created = service.create({**DEFINITION, "strategy": "FULL"})
+    view = service.view(created["mission"]["mission_id"])
+    assert view["execution_policy"]["coverage_strategy"] == "all_values"
+    assert "all_values" in view["coverage_by_strategy"]["pairwise"]["reason"]
+    assert view["generation_progress"]["pairwise_complete"] is False
+    assert view["generation_progress"]["strategy_complete"] is False
+
+
+def _achieved_feature_view(feature: str, **overrides) -> dict:
+    view = {"feature": feature, "attempt": 1, "job_id": f"{feature:0<32}"[:32], "state": "COMPLETED",
+            "mission_state": "COMPLETED", "is_latest": True, "candidate_count": 1,
+            "generated_candidate_count": 1, "case_count": 1, "sql_count": 1, "failure_count": 0,
+            "coverage": {"status": "PASS", "active_missing": 0}, "approval_status": "READY",
+            "approval_review": {}, "ai_findings_count": 0, "blockers": []}
+    view.update(overrides)
+    return view
+
+
+def test_join_only_mission_reports_join_achieved_but_module_incomplete(service, monkeypatch):
+    """A covered JOIN proves JOIN, never the Query module.
+
+    This is the roadmap stage-1 acceptance point: `仅选择 JOIN 时可以报告 JOIN 达标，
+    Query 全模块仍按实际未完成能力展示`.
+    """
+    from xgtest.product import mission_service
+    monkeypatch.setattr(mission_service, "load_module_capabilities",
+                        lambda root, module: _repo_capabilities())
+    monkeypatch.setattr(service, "_feature_job_views", lambda mission: [_achieved_feature_view("join")])
+    created = service.create(DEFINITION)
+    view = service.view(created["mission"]["mission_id"])
+    assert view["coverage_by_strategy"]["pairwise"]["status"] == "ACHIEVED"
+    assert view["generation_progress"]["strategy_complete"] is True
+    assert view["module_scope"]["coverage"]["status"] == "NOT_ACHIEVED"
+    assert view["module_scope"]["coverage"]["missing"] == ["filter", "aggregate", "subquery", "sort_limit"]
+    assert view["module_scope"]["coverage"]["not_run_in_this_mission"] == ["filter", "aggregate", "subquery", "sort_limit"]
+    assert view["generation_progress"]["module_complete"] is False
+    assert view["completeness_note"] == "MODULE_FULL_INCOMPLETE"
+
+
+def test_selected_feature_without_coverage_remains_in_missing(service, monkeypatch):
+    from xgtest.product import mission_service
+    monkeypatch.setattr(mission_service, "load_module_capabilities", lambda root, module: _repo_capabilities())
+    monkeypatch.setattr(service, "_feature_job_views", lambda mission: [_achieved_feature_view("join")])
+    mission_id = service.create({**DEFINITION, "features": ["join", "filter"]})["mission"]["mission_id"]
+    coverage = service.view(mission_id)["coverage_by_strategy"]["pairwise"]
+    assert coverage["status"] == "NOT_ACHIEVED"
+    assert coverage["missing"] == ["filter"]
+
+
+def test_module_is_complete_only_when_every_required_feature_is_covered(service, monkeypatch):
+    from xgtest.product import mission_service
+    monkeypatch.setattr(mission_service, "load_module_capabilities",
+                        lambda root, module: _repo_capabilities())
+    required = ["join", "filter", "aggregate", "subquery", "sort_limit"]
+    monkeypatch.setattr(service, "_feature_job_views",
+                        lambda mission: [_achieved_feature_view(feature) for feature in required])
+    created = service.create({**DEFINITION, "features": required})
+    view = service.view(created["mission"]["mission_id"])
+    assert view["module_scope"]["coverage"]["status"] == "ACHIEVED"
+    assert view["module_scope"]["coverage"]["missing"] == []
+    assert view["generation_progress"]["module_complete"] is True
+    assert view["completeness_note"] == "MODULE_FULL_COMPLETE"
+
+
+def test_a_requested_feature_missing_from_the_manifest_cannot_leave_the_denominator(service, monkeypatch):
+    from xgtest.product import mission_service
+    capabilities = _repo_capabilities()
+    items = [item for item in capabilities.items if item.id != "filter"]
+    monkeypatch.setattr(mission_service, "load_module_capabilities",
+                        lambda root, module: capabilities.model_copy(update={"items": items}))
+    monkeypatch.setattr(service, "_feature_job_views", lambda mission: [_achieved_feature_view("join")])
+    created = service.create({**DEFINITION, "features": ["join", "filter"]})
+    view = service.view(created["mission"]["mission_id"])
+    assert view["scope_classes"]["unknown"] == ["filter"]
+    assert view["coverage_by_strategy"]["pairwise"]["status"] == "NOT_ACHIEVED"
+    assert "filter" in view["coverage_by_strategy"]["pairwise"]["missing"]
+
+
+def test_mcp_exposes_the_same_mission_view_fields(service, monkeypatch):
+    """The Agent adapter must read the same scope/completeness fields as the web API."""
+    pytest.importorskip("mcp")
+    from xgtest.ai import mcp_server
+    monkeypatch.setattr(mcp_server, "missions", service)
+    created = service.create(DEFINITION)
+    view = mcp_server.inspect_mission(created["mission"]["mission_id"])
+    assert {"scope_classes", "module_scope", "coverage_by_strategy", "completeness_note"} <= set(view)
+    assert view["completeness_note"] == "MODULE_SCOPE_UNKNOWN"  # no manifest under tmp_path

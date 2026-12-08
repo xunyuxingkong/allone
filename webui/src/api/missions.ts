@@ -73,13 +73,25 @@ export interface MissionView {
   excluded_scope: string[]
   unmodelled_scope: string[]
   execution_policy: { strategy: MissionStrategy; coverage_strategy: 'pairwise' | 'all_values'; candidate_budget: number | null; data_scale: MissionDataScale; risk_focus: string[]; data_scale_applied: boolean; risk_focus_applied: boolean }
-  generation_progress: { budget: number | null; generated_total: number; remaining_budget: number | null; stalled: boolean; coverage_target: string; pairwise_complete: boolean; smoke_complete: boolean; regression_pass: boolean; generated_cases_valid: boolean; no_blocking_failure: boolean; strategy_completion_frozen?: boolean }
+  generation_progress: { budget: number | null; generated_total: number; remaining_budget: number | null; stalled: boolean; coverage_target: string; pairwise_complete: boolean; strategy_complete?: boolean; module_complete?: boolean; smoke_complete: boolean; regression_pass: boolean; generated_cases_valid: boolean; no_blocking_failure: boolean; strategy_completion_frozen?: boolean }
   approval_review: ApprovalReview & { approval_reviews_by_feature?: Record<string, ApprovalReview> }
   estimate: { strategy: MissionStrategy; case_min: number; case_max: number; sql_min: number; sql_max: number; unit: string }
   feature_jobs: MissionFeatureJob[]
   feature_summary: { requested_features: number; started_features: number; completed_features: number; blocked_features: number; case_count: number; sql_count: number; failure_count: number; candidate_count: number; ai_findings_count: number }
   ai_summary: AiSummary
   completeness_note: string
+  tracked_unmodelled_scope?: string[]
+  scope_classes?: { requested: string[]; testable: string[]; unmodelled: string[]; environment_unsupported: string[]; excluded: string[]; unknown: string[] }
+  module_scope?: {
+    required: string[]
+    capability_complete: boolean
+    manifest_status: string | null
+    unmodelled: string[]
+    tracked_unmodelled: string[]
+    coverage: { strategy: string; status: string; covered: string[]; missing: string[]; not_run_in_this_mission: string[] }
+    coverage_by_strategy: Record<string, string>
+  }
+  coverage_by_strategy?: Record<string, { status: string; covered: string[]; missing: string[]; reason?: string }>
 }
 
 export interface MissionSummary {

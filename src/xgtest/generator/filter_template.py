@@ -25,6 +25,11 @@ TEMPLATE_VERSION = "2"
 # Ranks are the fixture's key values; rank 2 is the comparison boundary. Rank 4
 # exists only so arithmetic/conversion predicates have a row beyond the bound.
 _RANKS = (1, 2, 3, 4)
+# The NULL row carries a label but no key. `like` predicates test the label, so
+# this prefix decides whether a NULL key survives a label predicate; both the SQL
+# fragment and the expected rows must read it from here, never from a copy.
+_LIKE_PREFIX = "r"
+_LIKE_PATTERN = f"{_LIKE_PREFIX}%"
 _NULL_LABEL = "rn"
 
 
@@ -73,7 +78,10 @@ def _matches(predicate: str, operator: str, datatype: str, rank: int | None) -> 
         if predicate == "is_null":
             return True
         if predicate == "like":
-            return _NULL_LABEL.startswith("r")
+            # LIKE tests `d.label`, not `k`: the NULL row keeps its label, so a
+            # matching pattern returns the row with a NULL key. Nothing is
+            # compared against NULL here, so three-valued logic does not apply.
+            return _NULL_LABEL.startswith(_LIKE_PREFIX)
         # Comparisons and conversions involving NULL evaluate to UNKNOWN.
         return None
     value = _value(datatype, rank)
@@ -95,7 +103,7 @@ def _matches(predicate: str, operator: str, datatype: str, rank: int | None) -> 
     if predicate == "in_list":
         return value in {one, three}
     if predicate == "like":
-        return _label(rank).startswith("r")
+        return _label(rank).startswith(_LIKE_PREFIX)
     if predicate == "is_null":
         return False
     if predicate == "arithmetic":
@@ -126,7 +134,7 @@ def _fragment(datatype: str, predicate: str, operator: str) -> str:
     if predicate == "in_list":
         return f"d.k IN ({one}, {three})"
     if predicate == "like":
-        return "d.label LIKE 'r%'"
+        return f"d.label LIKE '{_LIKE_PATTERN}'"
     if predicate == "is_null":
         return "d.k IS NULL"
     if predicate == "arithmetic":

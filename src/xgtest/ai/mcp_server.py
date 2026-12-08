@@ -3,9 +3,17 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from xgtest.ai.controller import JobController
 from xgtest.ai.models import ActionRequest, FailureAnalysis, TestIntent
+from xgtest.product.mission_service import MissionService
 
 server = FastMCP("XG DB Test")
 controller = JobController(Path(__file__).resolve().parents[3])
+missions = MissionService(controller.root, controller)
+
+
+@server.tool()
+def inspect_mission(mission_id: str) -> dict:
+    """Read the module scope, per-strategy coverage and completeness the web UI shows. Read-only."""
+    return missions.view(mission_id)
 
 
 @server.tool()
