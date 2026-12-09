@@ -1,0 +1,26 @@
+schema_version: "1"
+module: query
+description: Query 模块默认版本资料与已有资产入口，供阶段 1 范围识别与溯源使用。
+sources:
+  - source_id: query_baseline_doc
+    source_type: design_doc
+    location: docs/15_Query_Module_Baseline_v1.md
+    section: "1-2"
+    required: true
+  - source_id: query_join_model_doc
+    source_type: design_doc
+    location: docs/Query_Generation_JOIN_Model_v2.md
+    section: "all"
+    required: false
+  - source_id: query_union_case_distinct
+    source_type: case_asset
+    location: cases/query/set_01_union.yaml
+    required: false
+  - source_id: query_union_case_all
+    source_type: case_asset
+    location: cases/query/set_02_union_all.yaml
+    required: false
+  - source_id: mvp_union_case
+    source_type: case_asset
+    location: cases/mvp/union.yaml
+    required: false

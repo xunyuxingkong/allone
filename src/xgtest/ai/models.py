@@ -12,16 +12,21 @@ ActionName = Literal[
 ActionStatus = Literal["PASS", "FAIL", "BLOCKED", "WAITING_APPROVAL", "SKIPPED"]
 
 
+_LEGACY_FEATURES = ("join", "filter", "aggregate", "subquery", "sort_limit")
+
+
 class TestIntent(StrictModel):
-    intent: Literal["query.full_test", "query.join.verify", "query.status"]
-    module: Literal["query"] = "query"
+    intent: Literal["query.full_test", "query.join.verify", "query.status", "module.discover_and_design"]
+    module: str = Field(default="query", pattern=r"^[a-z][a-z0-9_-]*$")
+    product_version: str = Field(default="v1.1", min_length=1, max_length=100)
     requested_by: str = Field(default="user", min_length=1)
     mission_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     allow_candidate_generation: bool = True
     allow_trial: bool = True
     allow_promotion: bool = True
-    # New Jobs own one feature scope. Older terminal records may contain a multi-feature intent.
-    features: list[Literal["join", "filter", "aggregate", "subquery", "sort_limit"]] = Field(default_factory=lambda: ["join"], min_length=1)
+    # Legacy intents own one supported Query feature; module.discover_and_design
+    # accepts any module and optional initial feature list.
+    features: list[str] = Field(default_factory=lambda: ["join"])
     strategy: Literal["SMOKE", "STANDARD", "FULL", "AI_EXPLORATORY"] = "STANDARD"
     data_scale: Literal["SMALL", "MEDIUM", "LARGE"] = "SMALL"
     risk_focus: list[str] = Field(default_factory=list)
@@ -30,6 +35,14 @@ class TestIntent(StrictModel):
     def one_feature_per_job(self):
         if len(set(self.risk_focus)) != len(self.risk_focus):
             raise ValueError("JOB_RISK_FOCUS_DUPLICATE")
+        if self.intent != "module.discover_and_design":
+            if self.module != "query":
+                raise ValueError(f"JOB_MODULE_UNSUPPORTED:{self.module}")
+            if not self.features:
+                raise ValueError("JOB_FEATURES_REQUIRED")
+            unsupported = [item for item in self.features if item not in _LEGACY_FEATURES]
+            if unsupported:
+                raise ValueError(f"JOB_FEATURE_UNAVAILABLE:{','.join(sorted(unsupported))}")
         return self
 
 

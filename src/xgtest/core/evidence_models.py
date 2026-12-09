@@ -20,6 +20,7 @@ class CoverageClaim(StrictModel):
 
 
 class GenerationProvenance(StrictModel):
+    source_kind: Literal["template", "agent_design"] = "template"
     generator: str = Field(min_length=1)
     generator_version: str = Field(min_length=1)
     model_id: str = Field(min_length=1)
@@ -29,6 +30,26 @@ class GenerationProvenance(StrictModel):
     strategy: str = Field(min_length=1)
     seed: int | None = None
     input_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    agent_id: str | None = None
+    design_revision: int | None = Field(default=None, ge=1)
+    source_snapshot_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    behavior_ids: list[str] = Field(default_factory=list)
+    discriminator: str | None = None
+
+    @model_validator(mode="after")
+    def validate_agent_design_fields(self) -> "GenerationProvenance":
+        if self.source_kind == "agent_design":
+            if not (self.agent_id or "").strip():
+                raise ValueError("AGENT_CANDIDATE_AGENT_ID_REQUIRED")
+            if self.design_revision is None:
+                raise ValueError("AGENT_CANDIDATE_DESIGN_REVISION_REQUIRED")
+            if self.source_snapshot_hash is None:
+                raise ValueError("AGENT_CANDIDATE_SOURCE_SNAPSHOT_REQUIRED")
+            if not self.behavior_ids:
+                raise ValueError("AGENT_CANDIDATE_BEHAVIOR_IDS_REQUIRED")
+            if not (self.discriminator or "").strip():
+                raise ValueError("AGENT_CANDIDATE_DISCRIMINATOR_REQUIRED")
+        return self
 
 
 

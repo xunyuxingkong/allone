@@ -55,7 +55,13 @@ def _request_scope(root: Path, request: dict):
     if not all(isinstance(value, str) and value for value in (job_id, feature, model_id, scope_id)):
         raise ValueError("DB_REQUEST_SCOPE_REQUIRED")
     job = JobStore(root / "artifacts/jobs").load(job_id)
-    if job.job_id != job_id or job.intent.features != [feature]:
+    if job.job_id != job_id:
+        raise ValueError("DB_REQUEST_JOB_FEATURE_MISMATCH")
+    if job.intent.intent == "module.discover_and_design":
+        if job.intent.features and feature not in job.intent.features:
+            raise ValueError("DB_REQUEST_JOB_FEATURE_MISMATCH")
+        return job, None, None
+    if job.intent.features != [feature]:
         raise ValueError("DB_REQUEST_JOB_FEATURE_MISMATCH")
     plugin = FEATURE_PLUGINS.for_model(model_id)
     if plugin.scope.feature != feature or plugin.scope.scope_id != scope_id:
@@ -76,6 +82,19 @@ def _candidate_for_request(root: Path, request: dict, job, plugin, scope):
     case_id = request.get("case_id", "")
     if case_id not in job.candidate_scope_ids:
         raise ValueError("DB_REQUEST_CANDIDATE_OUTSIDE_JOB_SCOPE")
+    if plugin is None or scope is None:
+        module = job.intent.module
+        feature = request["feature"]
+        candidate_root = (root / "candidates" / module / feature).resolve()
+        path = (candidate_root / f"{case_id}.yaml").resolve()
+        if not path.is_relative_to(candidate_root):
+            raise ValueError("CANDIDATE_PATH_INVALID")
+        case = load_query_case(path)
+        if case.metadata.id != case_id or case.generation is None or case.generation.source_kind != "agent_design":
+            raise ValueError("DB_REQUEST_CANDIDATE_PROVENANCE_INVALID")
+        if case.metadata.module != module or case.metadata.feature.value != feature:
+            raise ValueError("DB_REQUEST_CASE_FEATURE_MISMATCH")
+        return path, None
     if not re.fullmatch(rf"{re.escape(plugin.id_prefix)}\.[A-Z0-9]+", case_id):
         raise ValueError("DB_REQUEST_CASE_FEATURE_MISMATCH")
     path = (scope.path(root, "candidate_root") / f"{case_id}.yaml").resolve()

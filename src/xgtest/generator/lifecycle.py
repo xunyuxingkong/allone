@@ -118,7 +118,7 @@ def _validate_mutation_execution(case: Any, execution: Any, original_hash: str, 
 
 def trial_candidate(
     path: Path,
-    model: TestModel,
+    model: TestModel | None,
     config: Any,
     artifact_root: Path,
     *,
@@ -151,13 +151,21 @@ def trial_candidate(
         raise ValueError("CANDIDATE_STATUS_INVALID: trial expects draft status")
     if case.validation_evidence is None or case.validation_evidence.static_validation_hash is None:
         raise ValueError("CANDIDATE_STATIC_EVIDENCE_REQUIRED")
-    static_result = FEATURE_PLUGINS.for_model(model.model_id).static_validate(path, model)
+    is_agent_design = case.generation is not None and case.generation.source_kind == "agent_design"
+    if is_agent_design:
+        from xgtest.generator.candidate import static_validate_agent_candidate
+        static_result = static_validate_agent_candidate(path)
+    else:
+        if model is None:
+            raise ValueError("CANDIDATE_MODEL_REQUIRED")
+        static_result = FEATURE_PLUGINS.for_model(model.model_id).static_validate(path, model)
     if static_result["static_validation_hash"] != case.validation_evidence.static_validation_hash:
         raise ValueError("CANDIDATE_STATIC_EVIDENCE_STALE")
     case = load_query_case(path)
     if len(case.coverage) != 1:
         raise ValueError("CANDIDATE_COVERAGE_REQUIRED")
-    validate_assignment(model, case.coverage[0].assignment)
+    if not is_agent_design:
+        validate_assignment(model, case.coverage[0].assignment)
     payload = _case_payload(path)
     semantic = semantic_hash(payload)
     if case.validation_evidence.semantic_hash != semantic:

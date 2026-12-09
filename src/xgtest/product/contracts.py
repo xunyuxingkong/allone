@@ -47,8 +47,10 @@ class TestMission(StrictModel):
     mission_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     name: str = Field(min_length=1, max_length=200)
     purpose: str = Field(min_length=1, max_length=2000)
-    module: Literal["query"] = "query"
-    features: list[str] = Field(min_length=1)
+    scope_mode: Literal["feature_list", "module_discovery"] = "feature_list"
+    module: str = Field(default="query", pattern=r"^[a-z][a-z0-9_-]*$")
+    product_version: str = Field(default="v1.1", min_length=1, max_length=100)
+    features: list[str] = Field(default_factory=list)
     strategy: MissionStrategy = "STANDARD"
     data_scale: MissionDataScale = "SMALL"
     risk_focus: list[str] = Field(default_factory=list)
@@ -62,14 +64,23 @@ class TestMission(StrictModel):
 
     @field_validator("features")
     @classmethod
-    def features_are_supported(cls, values: list[str]) -> list[str]:
+    def features_are_valid_identifiers(cls, values: list[str]) -> list[str]:
         identifiers = _identifiers(values, "MISSION_FEATURE_INVALID")
         if len(set(identifiers)) != len(identifiers):
             raise ValueError("MISSION_FEATURE_DUPLICATE")
-        unsupported = [value for value in identifiers if value not in SUPPORTED_FEATURES]
-        if unsupported:
-            raise ValueError(f"MISSION_FEATURE_UNAVAILABLE:{','.join(sorted(unsupported))}")
         return identifiers
+
+    @model_validator(mode="after")
+    def validate_scope_mode(self):
+        if self.scope_mode == "feature_list":
+            if self.module != "query":
+                raise ValueError(f"MISSION_MODULE_UNSUPPORTED:{self.module}")
+            if not self.features:
+                raise ValueError("MISSION_FEATURES_REQUIRED")
+            unsupported = [value for value in self.features if value not in SUPPORTED_FEATURES]
+            if unsupported:
+                raise ValueError(f"MISSION_FEATURE_UNAVAILABLE:{','.join(sorted(unsupported))}")
+        return self
 
     @field_validator("risk_focus")
     @classmethod
@@ -103,7 +114,7 @@ def strategy_estimate(strategy: MissionStrategy, feature: str | None = None) -> 
     """Planning estimate shown before a job is created (a range, never a promise)."""
     if feature is None:
         low, high = STRATEGY_CASE_RANGE[strategy]
-    elif strategy in {"STANDARD", "AI_EXPLORATORY"}:
+    elif strategy in {"STANDARD", "AI_EXPLORATORY"} and feature in {"join", "filter", "aggregate", "subquery", "sort_limit"}:
         low, high = {"join": (40, 60), "filter": (40, 70), "aggregate": (30, 60),
                      "subquery": (30, 60), "sort_limit": (20, 40)}[feature]
     elif strategy == "SMOKE":
